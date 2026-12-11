@@ -1,0 +1,59 @@
+{
+  "id": "habitat",
+  "description": "Closed 2.0 \u00d7 1.0 m aluminium box of air at 101 kPa, 293 K, in vacuum, 3 cm walls. A 2 cm plug in the right wall (`plug`) can be removed or broken to make a hole.",
+  "widthM": 3.0,
+  "heightM": 2.0,
+  "cellSizeM": 0.02,
+  "originXM": 0,
+  "originYM": 0,
+  "gravity": {
+    "kind": "none"
+  },
+  "exterior": "vacuum",
+  "defaultTemperatureK": 293,
+  "components": [
+    {
+      "tag": "hull"
+    },
+    {
+      "tag": "plug"
+    }
+  ],
+  "ops": [
+    {
+      "label": "box",
+      "component": "hull",
+      "xM": 0.5,
+      "yM": 0.5,
+      "wM": 2.0,
+      "hM": 1.0,
+      "thicknessM": 0.03,
+      "material": "aluminium",
+      "bond": "structure",
+      "op": "shell"
+    },
+    {
+      "label": "plug",
+      "component": "plug",
+      "xM": 2.47,
+      "yM": 0.94,
+      "wM": 0.03,
+      "hM": 0.02,
+      "material": "aluminium",
+      "bond": "structure",
+      "op": "rect"
+    },
+    {
+      "label": "air",
+      "component": "hull",
+      "xM": 0.53,
+      "yM": 0.53,
+      "wM": 1.94,
+      "hM": 0.94,
+      "species": "air",
+      "pressurePa": 101325,
+      "temperatureK": 293,
+      "op": "gas"
+    }
+  ]
+}

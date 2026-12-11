@@ -1,0 +1,51 @@
+{
+  "name": "b5-bounce-10ms",
+  "description": "B5 bounce: a 10 m/s steel ball on the free steel block.",
+  "scene": "free-block",
+  "expect": "Momentum conserved within 1%. Kinetic energy after is below before. Restitution in line with the data.",
+  "durationS": 1.0,
+  "stepDtS": 0.005,
+  "sampleIntervalS": 0.005,
+  "snapshotTimesS": [
+    0,
+    0.1,
+    0.5,
+    1.0
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      250,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "ball",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 10,
+      "directionDeg": 0.0,
+      "targetXM": 0.9,
+      "targetYM": 1.0,
+      "radiusM": 0.05,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.4
+    }
+  ]
+}

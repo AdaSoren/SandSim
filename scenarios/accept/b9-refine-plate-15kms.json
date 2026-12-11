@@ -1,0 +1,51 @@
+{
+  "name": "b9-refine-plate-15kms",
+  "description": "B9 refine-and-coarsen on S1: a 5 mm steel slug at 15 km/s on the plate. Report the finest cell size and peak live refined cells.",
+  "scene": "plate",
+  "expect": "Finer than base where the action needs it; back to the base rung afterwards. Mass conserved, no energy gain.",
+  "durationS": 0.02,
+  "stepDtS": 5e-05,
+  "sampleIntervalS": 5e-05,
+  "snapshotTimesS": [
+    0,
+    0.002,
+    0.01,
+    0.02
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      250,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 15000,
+      "directionDeg": 0.0,
+      "targetXM": 1.5,
+      "targetYM": 1.0,
+      "radiusM": 0.0025,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.6
+    }
+  ]
+}

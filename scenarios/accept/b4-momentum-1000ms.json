@@ -1,0 +1,53 @@
+{
+  "name": "b4-momentum-1000ms",
+  "description": "B4 slug test: a 50 g steel slug at 1000 m/s hits the free 0.2 m steel block centrally. Zero G, vacuum.",
+  "scene": "free-block",
+  "expect": "Momentum (metric keys momentum_x_kgms, momentum_y_kgms, injected included) conserved within 1%. The block's final velocity is at least m_slug*v/(m_block+m_slug) minus ejected-mass momentum, not zero.",
+  "durationS": 0.5,
+  "stepDtS": 0.0005,
+  "sampleIntervalS": 0.0005,
+  "snapshotTimesS": [
+    0,
+    0.001,
+    0.01,
+    0.1,
+    0.5
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      250,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 1000,
+      "directionDeg": 0.0,
+      "targetXM": 0.9,
+      "targetYM": 1.0,
+      "radiusM": 0.015,
+      "massKg": 0.05,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.6
+    }
+  ]
+}

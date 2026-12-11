@@ -1,0 +1,53 @@
+{
+  "name": "b4-momentum-through-3kms",
+  "description": "B4 through-and-out variant: a thin 10 g steel rod (10 cm x 1 cm) at 3 km/s hits the free block centrally. Aim is to get a through-and-out outcome; if the model embeds it instead, say so in the report.",
+  "scene": "free-block",
+  "expect": "Momentum conserved within 1% with the ejected mass counted. Block velocity is below the embedded case.",
+  "durationS": 0.5,
+  "stepDtS": 0.0002,
+  "sampleIntervalS": 0.0002,
+  "snapshotTimesS": [
+    0,
+    0.05,
+    0.25,
+    0.5
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      250,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "rod",
+      "atTimeS": 0,
+      "shape": "rectangle",
+      "material": "steel",
+      "speedMs": 3000,
+      "directionDeg": 0.0,
+      "targetXM": 0.9,
+      "targetYM": 1.0,
+      "lengthM": 0.1,
+      "widthM": 0.01,
+      "massKg": 0.01,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.6
+    }
+  ]
+}

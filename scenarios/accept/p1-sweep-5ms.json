@@ -1,0 +1,52 @@
+{
+  "name": "p1-sweep-5ms",
+  "description": "P1 speed sweep: the same 50 g steel slug (3 cm diameter) at 5 m/s into the middle of the 2 cm aluminium plate (S1). Same mass, same aim at every speed.",
+  "scene": "plate",
+  "expect": "Plate health is non-increasing as speed rises across the five P1 files and the damaged region does not shrink. 5 m/s: dent, embed or bounce, no vapour. 15 km/s: vapour, back-face debris, through-hole.",
+  "durationS": 1.0,
+  "stepDtS": 0.01,
+  "sampleIntervalS": 0.01,
+  "snapshotTimesS": [
+    0,
+    0.1,
+    0.5,
+    1.0
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      250,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 5,
+      "directionDeg": 0.0,
+      "targetXM": 1.5,
+      "targetYM": 1.0,
+      "radiusM": 0.015,
+      "massKg": 0.05,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.6
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "name": "hyper-15kms",
+  "description": "F4: hypervelocity (15000 m/s) on the modular ship (S5), 1 cm steel slugs from above at seeded points along the top.",
+  "scene": "ship-modular",
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 15000,
+      "directionDeg": -90,
+      "targetXM": 0,
+      "targetYM": 0,
+      "radiusM": 0.01,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.9
+    }
+  ],
+  "aim": {
+    "xM": 1.6,
+    "yM": 4.8,
+    "wM": 11.3,
+    "hM": 0
+  },
+  "targets": {
+    "medianMs": 40,
+    "p95Ms": 100,
+    "ceilingMs": 200
+  },
+  "maxSimTimeS": 0.5,
+  "durationS": 0.05,
+  "stepDtS": 0.0002,
+  "writeEventFrames": false
+}

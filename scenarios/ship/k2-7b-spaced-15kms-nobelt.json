@@ -1,0 +1,52 @@
+{
+  "name": "k2-7b-spaced-15kms-nobelt",
+  "description": "K2.7b: the same slug through the bumper and hull below the ceramic belt (y = 2.2 m).",
+  "scene": "ship-spaced",
+  "expect": "Same as 7a but no ceramic belt in the path.",
+  "durationS": 0.02,
+  "stepDtS": 5e-05,
+  "sampleIntervalS": 5e-05,
+  "snapshotTimesS": [
+    0,
+    0.002,
+    0.01,
+    0.02
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      100,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 15000,
+      "directionDeg": 0,
+      "targetXM": 2.0,
+      "targetYM": 2.2,
+      "radiusM": 0.02,
+      "massKg": 0.1,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.7
+    }
+  ]
+}

@@ -1,0 +1,219 @@
+{
+  "id": "ship-modular",
+  "description": "Modular utility ship, 11.5 \u00d7 3.8 m, 2 cm base cells, zero-G, vacuum outside. Aluminium hull in three bays plus an engine block: cabin (plastic console, copper wiring, titanium rack), cargo hold with strapped plastic crates, cryogenic tank (titanium, lox and lh2). Air at 101 kPa in the bays.",
+  "widthM": 14.5,
+  "heightM": 5.8,
+  "cellSizeM": 0.02,
+  "originXM": 0,
+  "originYM": 0,
+  "gravity": {
+    "kind": "none"
+  },
+  "exterior": "vacuum",
+  "defaultTemperatureK": 293,
+  "components": [
+    {
+      "tag": "hull"
+    },
+    {
+      "tag": "cabin"
+    },
+    {
+      "tag": "cargo_crates"
+    },
+    {
+      "tag": "cargo_straps"
+    },
+    {
+      "tag": "cryo_tank"
+    },
+    {
+      "tag": "engine"
+    }
+  ],
+  "ops": [
+    {
+      "label": "outer hull",
+      "component": "hull",
+      "xM": 1.5,
+      "yM": 1.0,
+      "wM": 11.5,
+      "hM": 3.8,
+      "thicknessM": 0.04,
+      "material": "aluminium",
+      "bond": "structure",
+      "op": "shell"
+    },
+    {
+      "label": "bulkhead 1",
+      "component": "hull",
+      "xM": 4.9,
+      "yM": 1.04,
+      "wM": 0.03,
+      "hM": 3.72,
+      "material": "aluminium",
+      "bond": "structure",
+      "op": "rect"
+    },
+    {
+      "label": "bulkhead 2",
+      "component": "hull",
+      "xM": 8.3,
+      "yM": 1.04,
+      "wM": 0.03,
+      "hM": 3.72,
+      "material": "aluminium",
+      "bond": "structure",
+      "op": "rect"
+    },
+    {
+      "label": "console",
+      "component": "cabin",
+      "xM": 1.8,
+      "yM": 2.8,
+      "wM": 0.9,
+      "hM": 1.2,
+      "material": "plastic",
+      "bond": "structure",
+      "op": "rect"
+    },
+    {
+      "label": "wiring",
+      "component": "cabin",
+      "xM": 2.8,
+      "yM": 3.2,
+      "wM": 0.6,
+      "hM": 0.04,
+      "material": "copper",
+      "bond": "structure",
+      "op": "rect"
+    },
+    {
+      "label": "rack",
+      "component": "cabin",
+      "xM": 2.8,
+      "yM": 1.3,
+      "wM": 0.7,
+      "hM": 1.0,
+      "material": "titanium",
+      "bond": "structure",
+      "op": "rect"
+    },
+    {
+      "label": "cabin air",
+      "component": "cabin",
+      "xM": 1.54,
+      "yM": 1.04,
+      "wM": 3.36,
+      "hM": 3.72,
+      "species": "air",
+      "pressurePa": 101325,
+      "temperatureK": 293,
+      "op": "gas"
+    },
+    {
+      "label": "crate 1",
+      "component": "cargo_crates",
+      "xM": 5.2,
+      "yM": 2.9,
+      "wM": 0.8,
+      "hM": 1.2,
+      "material": "plastic",
+      "bond": "free",
+      "op": "rect"
+    },
+    {
+      "label": "crate 2",
+      "component": "cargo_crates",
+      "xM": 6.5,
+      "yM": 2.9,
+      "wM": 0.8,
+      "hM": 1.2,
+      "material": "plastic",
+      "bond": "free",
+      "op": "rect"
+    },
+    {
+      "label": "straps",
+      "component": "cargo_straps",
+      "xM": 5.1,
+      "yM": 2.8,
+      "wM": 2.4,
+      "hM": 0.04,
+      "material": "plastic",
+      "bond": "strap",
+      "op": "rect"
+    },
+    {
+      "label": "cargo air",
+      "component": "hull",
+      "xM": 4.93,
+      "yM": 1.04,
+      "wM": 3.37,
+      "hM": 3.72,
+      "species": "air",
+      "pressurePa": 101325,
+      "temperatureK": 293,
+      "op": "gas"
+    },
+    {
+      "label": "tank wall",
+      "component": "cryo_tank",
+      "xM": 8.7,
+      "yM": 1.5,
+      "wM": 2.6,
+      "hM": 2.8,
+      "thicknessM": 0.02,
+      "material": "titanium",
+      "bond": "structure",
+      "op": "shell"
+    },
+    {
+      "label": "lox",
+      "component": "cryo_tank",
+      "xM": 8.74,
+      "yM": 1.54,
+      "wM": 1.24,
+      "hM": 2.72,
+      "material": "lox",
+      "temperatureK": 90,
+      "bond": "none",
+      "op": "rect"
+    },
+    {
+      "label": "lh2",
+      "component": "cryo_tank",
+      "xM": 10.0,
+      "yM": 1.54,
+      "wM": 1.26,
+      "hM": 2.72,
+      "material": "lh2",
+      "temperatureK": 20,
+      "bond": "none",
+      "op": "rect"
+    },
+    {
+      "label": "cryo bay air",
+      "component": "hull",
+      "xM": 8.33,
+      "yM": 1.04,
+      "wM": 3.37,
+      "hM": 3.72,
+      "species": "air",
+      "pressurePa": 101325,
+      "temperatureK": 293,
+      "op": "gas"
+    },
+    {
+      "label": "engine block",
+      "component": "engine",
+      "xM": 11.74,
+      "yM": 1.5,
+      "wM": 1.22,
+      "hM": 2.8,
+      "material": "copper",
+      "bond": "structure",
+      "op": "rect"
+    }
+  ]
+}

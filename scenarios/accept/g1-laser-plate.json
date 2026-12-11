@@ -1,0 +1,50 @@
+{
+  "name": "g1-laser-plate",
+  "description": "G1/G2/G3: a 100 kW, 5 cm laser pulse of 0.1 s into the 2 cm aluminium plate from the left.",
+  "scene": "plate",
+  "expect": "The beam exists in frames before first contact. Plate heats, melts and cuts. Mass removed within 3x of power*time over latent plus sensible heat to boil. In vacuum the plate gets recoil along the beam and the momentum metric shows the vapour mass leaving.",
+  "durationS": 0.3,
+  "stepDtS": 0.001,
+  "sampleIntervalS": 0.001,
+  "snapshotTimesS": [
+    0,
+    0.001,
+    0.02,
+    0.1,
+    0.3
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      250,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "laser",
+      "name": "laser",
+      "atTimeS": 0,
+      "originXM": 0.5,
+      "originYM": 1.0,
+      "directionDeg": 0,
+      "powerW": 100000,
+      "beamWidthM": 0.05,
+      "continuous": false,
+      "pulseDurationS": 0.1
+    }
+  ]
+}

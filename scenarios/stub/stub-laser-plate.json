@@ -1,0 +1,26 @@
+{
+  "name": "stub-laser-plate",
+  "description": "Example for the stub harness: a 50 kW, 5 cm beam on a plastic plate for 0.2 s.",
+  "harness": "stub",
+  "scene": "stub-plate",
+  "durationS": 0.3,
+  "stepDtS": 0.01,
+  "snapshotTimesS": [0, 0.1, 0.2],
+  "snapshotOverlays": ["material", "temperature", "damage"],
+  "ranges": { "temperature": [250, 3000] },
+  "events": [
+    {
+      "type": "laser",
+      "name": "cutter",
+      "atTimeS": 0,
+      "originXM": 0.2,
+      "originYM": 0.64,
+      "directionDeg": 0,
+      "powerW": 50000,
+      "beamWidthM": 0.05,
+      "pulseDurationS": 0.2,
+      "wavelengthNm": 1064,
+      "absorptivityHint": 0.6
+    }
+  ]
+}

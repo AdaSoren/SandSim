@@ -1,0 +1,52 @@
+{
+  "name": "p4-whipple-300ms",
+  "description": "P4 spaced armour: a 50 g steel slug (3 cm) at 300 m/s into the 2 cm bumper, 40 cm gap, 4 cm inner plate, aimed at the middle.",
+  "scene": "whipple",
+  "expect": "At 15 km/s the inner plate of the whipple loses less mass or keeps higher health than the monolith. At 300 m/s that advantage is absent or much smaller.",
+  "durationS": 0.1,
+  "stepDtS": 0.001,
+  "sampleIntervalS": 0.001,
+  "snapshotTimesS": [
+    0,
+    0.010000000000000002,
+    0.05,
+    0.1
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      250,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 300,
+      "directionDeg": 0.0,
+      "targetXM": 1.0,
+      "targetYM": 1.0,
+      "radiusM": 0.015,
+      "massKg": 0.05,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.9
+    }
+  ]
+}

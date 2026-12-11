@@ -1,0 +1,293 @@
+using System;
+using System.Collections.Generic;
+using SandSim.Core.Harness;
+
+namespace SandSim.Core.Sim;
+
+/// <summary>The slow layer: everything not owned by an event. Bodies released by events, loose bodies.</summary>
+public sealed partial class Simulation
+{
+    /// <summary>Wall-clock ticks spent in the slow layer: structure, gas, chemistry + blast loads, loose matter, thermal.</summary>
+    public readonly long[] SlowTicks = new long[5];
+
+    private (int, float) StepSlowLayer(double t0, double tEnd)
+    {
+        int n = 0;
+        float minDt = float.PositiveInfinity;
+        long ps0 = SimProf.Now();
+        FoldDebris();
+        for (int bi = 0; bi < Bodies.Count; bi++)
+        {
+            var b = Bodies[bi];
+            if (b.EventId != 0 || b.Sleeping) { if (b.EventId == 0) b.Clock = tEnd; continue; }
+            if (b.Clock < t0) b.Clock = t0;
+            int guard = 0;
+            while (b.Clock < tEnd - 1e-15)
+            {
+                // Float trial: the sub-step that lands on tEnd and the clock advance stay double.
+                double remaining = tEnd - b.Clock;
+                double h = remaining;
+                float vmax = b.MaxPointSpeed;
+                if (vmax > 1e-12f) h = Math.Min(h, 0.5f * W.Cell / vmax);
+                var (gx, gy) = GravityAt(b.X, b.Y);
+                float g = MathF.Sqrt(gx * gx + gy * gy);
+                if (g > 0) h = Math.Min(h, MathF.Sqrt(W.Cell / g));
+                if (vmax <= 1e-12f && g == 0) { b.Clock = tEnd; break; }
+                if (++guard > Cfg.MaxEventSubSteps) throw new SimAbortException($"slow body {b.Id} took more than {Cfg.MaxEventSubSteps} sub-steps " +
+                    $"({b.Kind}, {b.Count} cells of {Mats[b.DominantMaterial()].Name}, phase {(b.Count > 0 ? b.CKind[0] : 0)}, m {b.Mass:E3} kg, v ({b.Vx:E2}, {b.Vy:E2}) m/s, omega {b.Omega:E2}, radius {b.Radius:E2}, inertia {b.Inertia:E2}, contact {b.InContact})");
+                bool alive = StepBodyOnce(b, (float)h, null);
+                Trace($"slow body {b.Id}");
+                n++; minDt = Math.Min(minDt, (float)h);
+                b.Clock += h;
+                if (!alive || !Bodies.Contains(b)) { bi--; break; }
+                if (b.EventId != 0) break; // became part of an event (hit something hard)
+                // Sleep: slow and resting on something.
+                if (b.InContact && b.MaxPointSpeed < Cfg.QuietSpeedMs * 10)
+                {
+                    if (++b.QuietSteps > 30)
+                    {
+                        float ke = b.KineticEnergy;
+                        b.Vx = b.Vy = b.Omega = 0;
+                        if (b.Count > 0) b.E[0] += ke;
+                        b.Sleeping = true;
+                        b.Clock = tEnd;
+                        break;
+                    }
+                }
+                else b.QuietSteps = 0;
+            }
+        }
+        SimProf.Add(2, ps0);
+        long k0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        CheckStrapHolds();
+        CheckStructure(tEnd);
+        Trace("structure");
+        long k1 = System.Diagnostics.Stopwatch.GetTimestamp();
+        // Gas, loose matter and heat.
+        var (gn, gd) = StepGas(tEnd);
+        Trace("gas");
+        long k2 = System.Diagnostics.Stopwatch.GetTimestamp();
+        StepChemistry((float)(tEnd - t0));
+        Trace("chemistry");
+        CheckBlastLoads();
+        long k3 = System.Diagnostics.Stopwatch.GetTimestamp();
+        n += gn; minDt = Math.Min(minDt, gd);
+        StepLoose((float)(tEnd - t0));
+        Trace("loose");
+        long k4 = System.Diagnostics.Stopwatch.GetTimestamp();
+        n += StepThermal(tEnd);
+        Trace("thermal");
+        long k5 = System.Diagnostics.Stopwatch.GetTimestamp();
+        SimProf.AddTicks(3, k1 - k0); SimProf.AddTicks(4, k2 - k1); SimProf.AddTicks(5, k3 - k2); SimProf.AddTicks(6, k4 - k3); SimProf.AddTicks(7, k5 - k4);
+        SlowTicks[0] += k1 - k0; SlowTicks[1] += k2 - k1; SlowTicks[2] += k3 - k2; SlowTicks[3] += k4 - k3; SlowTicks[4] += k5 - k4;
+        return (n, minDt);
+    }
+
+    /// <summary>M6c (speed): small loose debris stops being stepped. A slow-layer body under DebrisFoldMassKg, and the
+    /// smallest bodies under DebrisCapMaxMassKg once more than MaxLooseBodies move, come to rest where they are: their
+    /// kinetic energy becomes heat in their cells and their momentum (and angular momentum) goes to the anchor, as for
+    /// any matter that sleeps. They wake like any sleeping body when something hits them. A realism trade.</summary>
+    private void FoldDebris()
+    {
+        if (Cfg.DebrisFoldMassKg <= 0 && Cfg.MaxLooseBodies <= 0) return;
+        List<Body>? capList = null;
+        int awake = 0;
+        foreach (var b in Bodies)
+        {
+            if (b.EventId != 0 || b.Sleeping || b.Kind == BodyKind.Projectile || b.Count == 0) continue;
+            if (b.Mass < Cfg.DebrisFoldMassKg) { FoldBody(b); continue; }
+            awake++;
+            if (b.Mass < Cfg.DebrisCapMaxMassKg) (capList ??= new()).Add(b);
+        }
+        if (Cfg.MaxLooseBodies <= 0 || awake <= Cfg.MaxLooseBodies || capList == null) return;
+        capList.Sort((a, b) => a.Mass != b.Mass ? a.Mass.CompareTo(b.Mass) : a.Id.CompareTo(b.Id));
+        for (int k = 0; k < capList.Count && awake > Cfg.MaxLooseBodies; k++, awake--) FoldBody(capList[k]);
+    }
+
+    private void FoldBody(Body b)
+    {
+        float ke = b.KineticEnergy;
+        float px = b.Mass * b.Vx, py = b.Mass * b.Vy;
+        AnchorPx += px; AnchorPy += py; AnchorL += b.Inertia * b.Omega + b.X * py - b.Y * px;
+        if (b.Mass > 0) for (int k = 0; k < b.Count; k++) b.E[k] += ke * b.M[k] / b.Mass;
+        b.Vx = b.Vy = b.Omega = 0;
+        b.Sleeping = true;
+        DebrisFolded++;
+    }
+
+    public int DebrisFolded;
+    public int BodiesUnjammed;
+
+    // ------------------------------------------------------------------ pieces of later milestones
+
+    /// <summary>Move the gas of cell c to the nearest cell that can hold gas (condensed matter is being put in c).</summary>
+    private void DisplaceGas(int c)
+    {
+        int x = c % W.W, y = c / W.W;
+        for (int r = 1; r <= 3; r++)
+            for (int dy = -r; dy <= r; dy++)
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
+                    int nx = x + dx, ny = y + dy;
+                    if (!W.InGrid(nx, ny)) continue;
+                    int j = W.Idx(nx, ny);
+                    if (W.Kind[j] != CellKind.Empty) continue;
+                    for (int s = 0; s < Gas.Species.Count; s++) { Gas.Rho[s][j] += Gas.Rho[s][c]; Gas.Rho[s][c] = 0; }
+                    Gas.Total[j] += Gas.Total[c]; Gas.En[j] += Gas.En[c]; Gas.Mx[j] += Gas.Mx[c]; Gas.My[j] += Gas.My[c];
+                    if (Gas.HomeComp[j] == 0) Gas.HomeComp[j] = Gas.HomeComp[c];
+                    // Momentum about the origin moves with the cell centre: book the (tiny) difference.
+                    var (cx0, cy0) = W.Centre(x, y); var (cx1, cy1) = W.Centre(nx, ny);
+                    InjL += (cx1 - cx0) * Gas.My[c] - (cy1 - cy0) * Gas.Mx[c];
+                    Gas.Total[c] = 0; Gas.En[c] = 0; Gas.Mx[c] = 0; Gas.My[c] = 0;
+                    WakeGas(j);
+                    return;
+                }
+        // No room nearby: the gas stays and shares the cell (it is still counted).
+    }
+
+    // ------------------------------------------------------------------ paint (an external input, booked)
+
+    public int Paint(in PaintOp op)
+    {
+        int changed = 0;
+        int r = Math.Max(0, op.RadiusCells);
+        var comps = new HashSet<int>();
+        var painted = new List<int>();
+        for (int y = op.CenterY - r; y <= op.CenterY + r; y++)
+            for (int x = op.CenterX - r; x <= op.CenterX + r; x++)
+            {
+                if (!W.InGrid(x, y)) continue;
+                int dx = x - op.CenterX, dy = y - op.CenterY;
+                if (dx * dx + dy * dy > r * r) continue;
+                int i = W.Idx(x, y);
+                if (W.TileOwner[W.TileOf(x, y)] != 0 || W.BodyAt[i] != 0) continue; // event regions and bodies are not paintable
+                switch (op.Kind)
+                {
+                    case PaintKind.SetMaterial:
+                    {
+                        int m = op.MaterialId;
+                        if (m < 0 || m >= Mats.Count) continue;
+                        int comp = op.ComponentId > 0 ? op.ComponentId : W.Comp[i] > 0 ? W.Comp[i] : Gas.HomeComp[i];
+                        var (m0, e0) = CellContent(i);
+                        RemoveCellContent(i);
+                        if (m != 0)
+                        {
+                            var md = Mats[m];
+                            PlaceCondensed(i, m, md.DefaultPlacementK(AmbientK), (short)comp, BondKind.Structure, out _);
+                            if (W.Kind[i] == CellKind.Empty) Gas.HomeComp[i] = (short)comp;
+                            painted.Add(i);
+                        }
+                        var (m1, e1) = CellContent(i);
+                        InjMass += m1 - m0; InjEnergy += e1 - e0;
+                        if (comp > 0) comps.Add(comp);
+                        changed++;
+                        break;
+                    }
+                    case PaintKind.SetVacuum:
+                    {
+                        var (m0, e0) = CellContent(i);
+                        if (m0 <= 0) continue;
+                        RemoveCellContent(i);
+                        InjMass -= m0; InjEnergy -= e0;
+                        changed++;
+                        break;
+                    }
+                    case PaintKind.AddHeat:
+                    {
+                        float de = 0;
+                        if (W.Mass[i] > 0)
+                        {
+                            var md = Mats[W.Mat[i]];
+                            float t = md.TemperatureFromE(W.Energy[i] / W.Mass[i]);
+                            float t1 = Math.Max(1, t + (float)op.DeltaTemperatureK);
+                            float e1 = W.Mass[i] * md.CondensedEFromT(t1);
+                            de += e1 - W.Energy[i];
+                            W.Energy[i] = e1;
+                            W.PeakT[i] = (float)Math.Max(W.PeakT[i], t1);
+                        }
+                        if (Gas.Total[i] > 0)
+                        {
+                            float t = GasTemperature(i);
+                            float t1 = Math.Max(1, t + (float)op.DeltaTemperatureK);
+                            float eg = 0;
+                            for (int s = 0; s < Gas.Species.Count; s++) eg += Gas.Rho[s][i] * Mats[Gas.Species[s]].CvGas * (t1 - t);
+                            Gas.En[i] += eg; de += eg;
+                            WakeGas(i);
+                        }
+                        if (de == 0) continue;
+                        InjEnergy += de;
+                        changed++;
+                        break;
+                    }
+                    case PaintKind.SetComponent:
+                    {
+                        if (W.Kind[i] == CellKind.Empty && Gas.Total[i] <= 0) continue;
+                        int old = W.Kind[i] != CellKind.Empty ? W.Comp[i] : Gas.HomeComp[i];
+                        if (W.Kind[i] != CellKind.Empty) W.Comp[i] = (short)op.ComponentId; else Gas.HomeComp[i] = (short)op.ComponentId;
+                        if (old > 0) comps.Add(old);
+                        if (op.ComponentId > 0) comps.Add(op.ComponentId);
+                        changed++;
+                        break;
+                    }
+                }
+            }
+        // New solids bond by the same rule as scene load (brief B7): structure / strap cells bond to their neighbours.
+        foreach (int i in painted)
+        {
+            if (W.Kind[i] != CellKind.Solid) continue;
+            int x = i % W.W, y = i / W.W;
+            var ka = KindOfCell(i);
+            for (int d = 0; d < 8; d++)
+            {
+                int nx = x + World.DX[d], ny = y + World.DY[d];
+                if (!W.InGrid(nx, ny)) continue;
+                int j = W.Idx(nx, ny);
+                if (W.Kind[j] != CellKind.Solid) continue;
+                if (BondRule(ka, W.Comp[i], KindOfCell(j), W.Comp[j])) W.SetBond(i, d, true);
+            }
+        }
+        if (comps.Count > 0) Rebaseline(comps);
+        if (changed > 0)
+        {
+            _topologyVersion++;
+            for (int y = op.CenterY - r - 1; y <= op.CenterY + r + 1; y++)
+                for (int x = op.CenterX - r - 1; x <= op.CenterX + r + 1; x++)
+                    if (W.InGrid(x, y)) GasWakeCell(W.Idx(x, y));
+        }
+        if (changed > 0) Version++;
+        return changed;
+    }
+
+    /// <summary>The bond kind a grid cell was made with (scene load or paint): anchored straps, anchored structure,
+    /// unanchored solids as free, granular / liquid as none.</summary>
+    private BondKind KindOfCell(int i)
+    {
+        if (W.Kind[i] != CellKind.Solid) return BondKind.None;
+        if ((W.Flags[i] & CellFlags.Strap) != 0) return BondKind.Strap;
+        if ((W.Flags[i] & CellFlags.Anchored) != 0) return BondKind.Structure;
+        return BondKind.Free;
+    }
+
+    /// <summary>Mass and total energy (internal + kinetic + potential) of everything in base cell i.</summary>
+    private (float M, float E) CellContent(int i)
+    {
+        float m = W.Mass[i] + Gas.Total[i];
+        float e = W.Energy[i] + Gas.En[i];
+        if (W.Kind[i] is CellKind.Granular or CellKind.Liquid) e += 0.5f * W.Mass[i] * ((float)W.Vx[i] * W.Vx[i] + (float)W.Vy[i] * W.Vy[i]);
+        if (HasGravity && m > 0) { var (cx, cy) = W.Centre(i % W.W, i / W.W); e += m * PotentialAt(cx, cy); }
+        return (m, e);
+    }
+
+    private void RemoveCellContent(int i)
+    {
+        if (W.Kind[i] != CellKind.Empty) W.ClearCell(i);
+        if (Gas.Total[i] > 0)
+        {
+            var (cx, cy) = W.Centre(i % W.W, i / W.W);
+            // Momentum removed with the gas is an external change.
+            InjPx -= Gas.Mx[i]; InjPy -= Gas.My[i]; InjL -= cx * Gas.My[i] - cy * Gas.Mx[i];
+            Gas.ClearCell(i);
+        }
+    }
+}

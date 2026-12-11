@@ -1,0 +1,47 @@
+{
+  "id": "hull-box",
+  "description": "Closed aluminium box 1.0 \u00d7 1.4 m with 3 cm walls and a steel equipment block inside, in vacuum. Interior is vacuum unless a scenario fills it.",
+  "widthM": 2.5,
+  "heightM": 2.4,
+  "cellSizeM": 0.02,
+  "originXM": 0,
+  "originYM": 0,
+  "gravity": {
+    "kind": "none"
+  },
+  "exterior": "vacuum",
+  "defaultTemperatureK": 293,
+  "components": [
+    {
+      "tag": "hull"
+    },
+    {
+      "tag": "equipment"
+    }
+  ],
+  "ops": [
+    {
+      "label": "hull",
+      "component": "hull",
+      "xM": 0.6,
+      "yM": 0.5,
+      "wM": 1.0,
+      "hM": 1.4,
+      "thicknessM": 0.03,
+      "material": "aluminium",
+      "bond": "structure",
+      "op": "shell"
+    },
+    {
+      "label": "equipment",
+      "component": "equipment",
+      "xM": 1.15,
+      "yM": 1.05,
+      "wM": 0.24,
+      "hM": 0.3,
+      "material": "steel",
+      "bond": "structure",
+      "op": "rect"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "name": "k2-3-laser-cabin",
+  "description": "K2.3: a 200 kW, 5 cm laser for 1 s across the cabin from the left at y = 3.22 m (through the hull wall, console and wiring).",
+  "scene": "ship-modular",
+  "expect": "Wiring and console heat or vaporise, hull holed.",
+  "durationS": 1.5,
+  "stepDtS": 0.001,
+  "sampleIntervalS": 0.001,
+  "snapshotTimesS": [
+    0,
+    0.01,
+    0.1,
+    0.5,
+    1.0,
+    1.5
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      100,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "laser",
+      "name": "laser",
+      "atTimeS": 0,
+      "originXM": 0.5,
+      "originYM": 3.22,
+      "directionDeg": 0,
+      "powerW": 200000,
+      "beamWidthM": 0.05,
+      "continuous": false,
+      "pulseDurationS": 1.0
+    }
+  ]
+}

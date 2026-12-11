@@ -1,0 +1,36 @@
+{
+  "name": "bench-hyper-spaced-15kms",
+  "description": "F5: 15 km/s on the large spaced hull (S6, 4 cm base), 1 cm steel slugs from above at seeded points along the dorsal bumper.",
+  "scene": "ship-spaced",
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 15000,
+      "directionDeg": -90,
+      "targetXM": 0,
+      "targetYM": 0,
+      "radiusM": 0.01,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.7
+    }
+  ],
+  "aim": {
+    "xM": 2.6,
+    "yM": 7.62,
+    "wM": 19.2,
+    "hM": 0
+  },
+  "targets": {
+    "medianMs": 50,
+    "p95Ms": 150,
+    "ceilingMs": 300
+  },
+  "maxSimTimeS": 0.5,
+  "durationS": 0.05,
+  "stepDtS": 0.0002,
+  "writeEventFrames": false
+}

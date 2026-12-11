@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>SandSim.Core</RootNamespace>
+    <AssemblyName>SandSim.Core</AssemblyName>
+    <Description>Simulation logic for the 2D material sim. No UI or rendering references.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The shared testing contract (ISimHarness and its plain-data types) and the stub live in their own project. -->
+    <ProjectReference Include="..\SandSim.Harness\SandSim.Harness.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Data files: copied next to the assembly (edit without recompiling) and embedded as a fallback. -->
+    <Content Include="Data\*.json" CopyToOutputDirectory="PreserveNewest" LinkBase="Data" />
+    <EmbeddedResource Include="Data\*.json" LogicalName="SandSim.Core.Data.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

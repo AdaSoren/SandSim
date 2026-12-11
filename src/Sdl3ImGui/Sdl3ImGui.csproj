@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Sdl3ImGui</RootNamespace>
+    <Description>Reusable SDL3 window, ImGui platform and SDL renderer backend, adapted from Pulsar4X.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Pulsar's Client.csproj pointed these at Libs/linux-x64/, but the managed
+         assemblies live in Libs/ (natives only are per-RID). -->
+    <Reference Include="ImGui.NET">
+      <HintPath>Libs\ImGui.NET.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="SDL3-CS">
+      <HintPath>Libs\SDL3-CS.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Copy managed bindings next to any app that references this library. -->
+    <Content Include="Libs\ImGui.NET.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Visible>false</Visible>
+    </Content>
+    <Content Include="Libs\SDL3-CS.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Visible>false</Visible>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup Condition=" '$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::Linux)))' ">
+    <Content Include="Libs/linux-x64/*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>%(Filename)%(Extension)</Link>
+    </Content>
+  </ItemGroup>
+  <ItemGroup Condition=" '$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::Windows)))' ">
+    <Content Include="Libs/win-x64/*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>%(Filename)%(Extension)</Link>
+    </Content>
+  </ItemGroup>
+</Project>

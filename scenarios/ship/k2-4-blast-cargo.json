@@ -1,0 +1,49 @@
+{
+  "name": "k2-4-blast-cargo",
+  "description": "K2.4: a 1 MJ blast in the open air of the cargo bay.",
+  "scene": "ship-modular",
+  "expect": "Pressure spikes. A bulkhead or panel moves. Crates may be pushed.",
+  "durationS": 1.0,
+  "stepDtS": 0.0005,
+  "sampleIntervalS": 0.0005,
+  "snapshotTimesS": [
+    0,
+    0.001,
+    0.01,
+    0.1,
+    0.5,
+    1.0
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      100,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "blast",
+      "name": "blast",
+      "atTimeS": 0,
+      "centerXM": 6.6,
+      "centerYM": 2.0,
+      "energyJ": 1000000.0,
+      "radiusM": 0.4,
+      "durationS": 0.001
+    }
+  ]
+}

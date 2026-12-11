@@ -1,0 +1,52 @@
+{
+  "name": "k2-7c-spaced-15kms-miss",
+  "description": "K2.7c: the same slug from below, where there is no bumper, into the bottom of the inner hull at x = 10 m.",
+  "scene": "ship-spaced",
+  "expect": "The unprotected hull is damaged more than in 7a, for the same slug.",
+  "durationS": 0.02,
+  "stepDtS": 5e-05,
+  "sampleIntervalS": 5e-05,
+  "snapshotTimesS": [
+    0,
+    0.002,
+    0.01,
+    0.02
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      100,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 15000,
+      "directionDeg": 90,
+      "targetXM": 10.0,
+      "targetYM": 1.6,
+      "radiusM": 0.02,
+      "massKg": 0.1,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.7
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "name": "k2-1-cryo-slug",
+  "description": "K2.1: a 200 g steel slug (4 cm) at 2 km/s dropped through the LOX half of the modular ship's cryo tank, from above.",
+  "scene": "ship-modular",
+  "expect": "Boil-off. cryo_tank health low. engine health near 1.",
+  "durationS": 2.0,
+  "stepDtS": 0.0005,
+  "sampleIntervalS": 0.0005,
+  "snapshotTimesS": [
+    0,
+    0.001,
+    0.01,
+    0.1,
+    1.0,
+    2.0
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      100,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 2000,
+      "directionDeg": -90,
+      "targetXM": 9.4,
+      "targetYM": 4.8,
+      "radiusM": 0.02,
+      "massKg": 0.2,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.9
+    }
+  ]
+}

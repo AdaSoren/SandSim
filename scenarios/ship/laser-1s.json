@@ -1,0 +1,35 @@
+{
+  "name": "laser-1s",
+  "description": "F6: 200 kW, 5 cm laser pulse of 1 s sim time on the modular ship, from above at seeded points along the top.",
+  "scene": "ship-modular",
+  "events": [
+    {
+      "type": "laser",
+      "name": "laser",
+      "atTimeS": 0,
+      "originXM": 0,
+      "originYM": 0,
+      "directionDeg": -90,
+      "powerW": 200000,
+      "beamWidthM": 0.05,
+      "continuous": false,
+      "pulseDurationS": 1.0
+    }
+  ],
+  "aim": {
+    "xM": 1.6,
+    "yM": 4.8,
+    "wM": 11.3,
+    "hM": 0,
+    "standoffM": 0.8
+  },
+  "targets": {
+    "medianMs": 20,
+    "p95Ms": 50,
+    "ceilingMs": 100
+  },
+  "maxSimTimeS": 3.0,
+  "durationS": 0.05,
+  "stepDtS": 0.01,
+  "writeEventFrames": false
+}

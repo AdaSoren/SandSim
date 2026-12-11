@@ -1,0 +1,35 @@
+{
+  "name": "stub-blast-hull",
+  "description": "Example for the stub harness: a 5 MJ blast inside the stub hull cabin. Temperature range is narrowed because the stub spreads the energy over many cells.",
+  "harness": "stub",
+  "scene": "stub-hull",
+  "durationS": 0.05,
+  "stepDtS": 0.01,
+  "snapshotTimesS": [
+    0
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId"
+  ],
+  "events": [
+    {
+      "type": "blast",
+      "name": "charge",
+      "atTimeS": 0.01,
+      "centerXM": 7.0,
+      "centerYM": 3.5,
+      "energyJ": 5000000,
+      "radiusM": 2.0
+    }
+  ],
+  "ranges": {
+    "temperature": [
+      290,
+      320
+    ]
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "name": "k2-2-cargo-slug",
+  "description": "K2.2: a 100 g steel slug at 1 km/s from above through the gap between the two crates, onto the straps.",
+  "scene": "ship-modular",
+  "expect": "Straps break and crates drift. No engine damage.",
+  "durationS": 3.0,
+  "stepDtS": 0.001,
+  "sampleIntervalS": 0.001,
+  "snapshotTimesS": [
+    0,
+    0.01,
+    0.1,
+    1.0,
+    3.0
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      100,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 1000,
+      "directionDeg": -90,
+      "targetXM": 6.25,
+      "targetYM": 4.8,
+      "radiusM": 0.02,
+      "massKg": 0.1,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.9
+    }
+  ]
+}

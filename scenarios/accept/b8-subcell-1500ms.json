@@ -1,0 +1,51 @@
+{
+  "name": "b8-subcell-1500ms",
+  "description": "B8 sub-cell projectile: a 5 mm steel slug at 1.5 km/s on the 2 cm aluminium plate (2 cm base cells).",
+  "scene": "plate",
+  "expect": "Launched, not refused. Resolved by refinement. Mass conserved over coarsening, component ids unchanged.",
+  "durationS": 0.01,
+  "stepDtS": 0.0001,
+  "sampleIntervalS": 0.0001,
+  "snapshotTimesS": [
+    0,
+    0.001,
+    0.005,
+    0.01
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      250,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 1500,
+      "directionDeg": 0.0,
+      "targetXM": 1.5,
+      "targetYM": 1.0,
+      "radiusM": 0.0025,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.6
+    }
+  ]
+}

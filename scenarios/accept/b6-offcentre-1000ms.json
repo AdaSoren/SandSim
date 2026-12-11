@@ -1,0 +1,53 @@
+{
+  "name": "b6-offcentre-1000ms",
+  "description": "B6 off-centre hit: the B4 slug, 0.07 m above the block's centre line.",
+  "scene": "free-block",
+  "expect": "Block spins. Angular momentum about its centre of mass conserved within 3% counting ejecta.",
+  "durationS": 0.5,
+  "stepDtS": 0.0005,
+  "sampleIntervalS": 0.0005,
+  "snapshotTimesS": [
+    0,
+    0.001,
+    0.01,
+    0.1,
+    0.5
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      250,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 1000,
+      "directionDeg": 0.0,
+      "targetXM": 0.9,
+      "targetYM": 1.07,
+      "radiusM": 0.015,
+      "massKg": 0.05,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.6
+    }
+  ]
+}

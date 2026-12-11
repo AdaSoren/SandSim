@@ -1,0 +1,49 @@
+{
+  "id": "rock-box",
+  "description": "Closed 1.2 \u00d7 1.2 m aluminium box, 3 cm walls, half-filled with loose rock in a granular / rubble state (the same material as solid rock; this is a state, not a separate material). Gravity is down in this file; tests also load it under zero-G and a point field.",
+  "widthM": 2.0,
+  "heightM": 2.0,
+  "cellSizeM": 0.02,
+  "originXM": 0,
+  "originYM": 0,
+  "gravity": {
+    "kind": "uniform",
+    "ax": 0,
+    "ay": -9.81
+  },
+  "exterior": "vacuum",
+  "defaultTemperatureK": 293,
+  "components": [
+    {
+      "tag": "hull"
+    },
+    {
+      "tag": "rock"
+    }
+  ],
+  "ops": [
+    {
+      "label": "box",
+      "component": "hull",
+      "xM": 0.4,
+      "yM": 0.4,
+      "wM": 1.2,
+      "hM": 1.2,
+      "thicknessM": 0.03,
+      "material": "aluminium",
+      "bond": "structure",
+      "op": "shell"
+    },
+    {
+      "label": "loose rock",
+      "component": "rock",
+      "xM": 0.43,
+      "yM": 0.43,
+      "wM": 1.14,
+      "hM": 0.54,
+      "material": "rock",
+      "bond": "none",
+      "op": "rect"
+    }
+  ]
+}

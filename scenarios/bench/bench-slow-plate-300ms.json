@@ -1,0 +1,36 @@
+{
+  "name": "bench-slow-plate-300ms",
+  "description": "F2: slow/gun hits (300 m/s) on the plate (S1), 1 cm steel slugs at seeded aim points on the face.",
+  "scene": "plate",
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 300,
+      "directionDeg": 0,
+      "targetXM": 0,
+      "targetYM": 0,
+      "radiusM": 0.01,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.9
+    }
+  ],
+  "aim": {
+    "xM": 1.5,
+    "yM": 0.85,
+    "wM": 0,
+    "hM": 0.3
+  },
+  "targets": {
+    "medianMs": 15,
+    "p95Ms": 40,
+    "ceilingMs": 80
+  },
+  "maxSimTimeS": 0.5,
+  "durationS": 0.05,
+  "stepDtS": 0.001,
+  "writeEventFrames": false
+}

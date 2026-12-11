@@ -1,0 +1,29 @@
+{
+  "_comment": "Gas-phase reactions. Reactants and products are material names in their gas phase (a condensed fuel burns once it has boiled or pyrolysed into vapour). Per kg of fuel: 'oxidiserPerFuel' kg of oxidiser is used and 'products' kg of each product made; products must sum to 1 + oxidiserPerFuel (checked at load). 'heatOfReactionJPerKgFuel' is the lower heating value (water as vapour). A gas cell reacts while it holds both reactants and is lit: its gas is at or above 'ignitionK', a touching condensed cell is, or a flame front moving at 'flameSpeedMs' from a lit neighbour has crossed it. Burn rate: the limiting reactant is used at 'rate' per second (first order, integrated exactly).",
+  "reactions": [
+    {
+      "name": "hydrogen-oxygen",
+      "fuel": "lh2",
+      "oxidiser": "lox",
+      "oxidiserPerFuel": 7.9366,
+      "products": { "water": 8.9366 },
+      "heatOfReactionJPerKgFuel": 1.1996e8,
+      "ignitionK": 845,
+      "rate": 500,
+      "flameSpeedMs": 2.5,
+      "source": "2 H2 + O2 -> 2 H2O, molar masses 2.016 / 31.998 / 18.015 g/mol. LHV from the heat of formation of water vapour, -241.83 kJ/mol (NIST Chemistry WebBook) / 2.016 g/mol = 119.96 MJ/kg. Autoignition of hydrogen in air 571 C = 844 K (Zabetakis, US Bureau of Mines Bulletin 627, 1965). Laminar burning velocity of H2-air near 2-3 m/s at peak (Dahoe, J. Loss Prev. Process Ind. 18 (2005) 152). Rate is a model choice (well-stirred cell, ~2 ms)."
+    },
+    {
+      "name": "polyethylene-oxygen",
+      "fuel": "plastic",
+      "oxidiser": "lox",
+      "oxidiserPerFuel": 3.4219,
+      "products": { "carbon_dioxide": 3.1375, "water": 1.2844 },
+      "heatOfReactionJPerKgFuel": 4.36e7,
+      "ignitionK": 623,
+      "rate": 100,
+      "flameSpeedMs": 0.4,
+      "source": "(CH2)n + 1.5n O2 -> n CO2 + n H2O per CH2 unit (14.027 g/mol). Net heat of complete combustion of polyethylene 43.6 MJ/kg (Tewarson, SFPE Handbook of Fire Protection Engineering, 3rd ed., Table 3-4.14). Autoignition of polyethylene ~350 C = 623 K (Babrauskas, Ignition Handbook, 2003). Burning velocity of hydrocarbon vapour-air ~0.4 m/s (Glassman, Combustion). Rate is a model choice."
+    }
+  ]
+}

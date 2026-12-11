@@ -1,0 +1,53 @@
+{
+  "name": "b3-approach-15kms",
+  "description": "B3 approach, fast: a 50 g steel slug at 15 km/s launched 0.1 ms before contact (1.5 m back).",
+  "scene": "plate",
+  "expect": "The approach is visible as cells in recorded frames, with a much shorter recorded step than at 5 m/s.",
+  "durationS": 0.005,
+  "stepDtS": 1e-05,
+  "sampleIntervalS": 1e-05,
+  "snapshotTimesS": [
+    0,
+    2e-05,
+    5e-05,
+    0.0001,
+    0.0002
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      250,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 15000,
+      "directionDeg": 0.0,
+      "targetXM": 1.5,
+      "targetYM": 1.0,
+      "radiusM": 0.015,
+      "massKg": 0.05,
+      "start": "timeBeforeTarget",
+      "timeToTargetS": 0.0001
+    }
+  ]
+}

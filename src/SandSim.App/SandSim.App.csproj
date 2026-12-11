@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>SandSim.App</RootNamespace>
+    <AssemblyName>SandSim.App</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Sdl3ImGui\Sdl3ImGui.csproj" />
+    <ProjectReference Include="..\SandSim.Core\SandSim.Core.csproj" />
+    <ProjectReference Include="..\SandSim.Harness\SandSim.Harness.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="ImGui.NET">
+      <HintPath>..\Sdl3ImGui\Libs\ImGui.NET.dll</HintPath>
+    </Reference>
+    <Reference Include="SDL3-CS">
+      <HintPath>..\Sdl3ImGui\Libs\SDL3-CS.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+</Project>

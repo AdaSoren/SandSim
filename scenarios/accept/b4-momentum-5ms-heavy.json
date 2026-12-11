@@ -1,0 +1,53 @@
+{
+  "name": "b4-momentum-5ms-heavy",
+  "description": "B4 slow version: a 2 kg steel ball at 5 m/s on the free steel block, so the block visibly moves.",
+  "scene": "free-block",
+  "expect": "Momentum conserved within 1%. The block moves visibly.",
+  "durationS": 2.0,
+  "stepDtS": 0.005,
+  "sampleIntervalS": 0.005,
+  "snapshotTimesS": [
+    0,
+    0.1,
+    0.5,
+    1.0,
+    2.0
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      250,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "ball",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 5,
+      "directionDeg": 0.0,
+      "targetXM": 0.9,
+      "targetYM": 1.0,
+      "radiusM": 0.05,
+      "massKg": 2.0,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.4
+    }
+  ]
+}

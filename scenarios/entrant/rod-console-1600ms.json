@@ -1,0 +1,37 @@
+{
+  "name": "rod-console-1600ms",
+  "description": "M6b (added by the entrant, not official): Jon's workbench case. A 0.8 m x 2 cm steel rod (APFSDS-like) at 1600 m/s through the modular ship's nose wall, the plastic console and on into the cargo bay; seeded aim heights 3.2-3.8 m.",
+  "scene": "ship-modular",
+  "events": [
+    {
+      "type": "projectile",
+      "name": "rod",
+      "atTimeS": 0,
+      "shape": "rod",
+      "material": "steel",
+      "speedMs": 1600,
+      "directionDeg": 0,
+      "lengthM": 0.8,
+      "widthM": 0.02,
+      "targetXM": 0,
+      "targetYM": 0,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.6
+    }
+  ],
+  "aim": {
+    "xM": 1.5,
+    "yM": 3.2,
+    "wM": 0,
+    "hM": 0.6
+  },
+  "targets": {
+    "medianMs": 20,
+    "p95Ms": 50,
+    "ceilingMs": 100
+  },
+  "maxSimTimeS": 1.0,
+  "durationS": 0.05,
+  "stepDtS": 0.0005,
+  "writeEventFrames": false
+}

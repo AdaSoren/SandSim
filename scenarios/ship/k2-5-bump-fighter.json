@@ -1,0 +1,53 @@
+{
+  "name": "k2-5-bump-fighter",
+  "description": "K2.5: a 50 kg, 20 cm steel ball at 5 m/s bumps the nose of the fighter (a docking bump).",
+  "scene": "ship-fighter",
+  "expect": "Dent or scrape. No vapour. The ship is not torn in half.",
+  "durationS": 2.0,
+  "stepDtS": 0.005,
+  "sampleIntervalS": 0.005,
+  "snapshotTimesS": [
+    0,
+    0.1,
+    0.2,
+    0.5,
+    2.0
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      100,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "bump",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 5,
+      "directionDeg": 0.0,
+      "targetXM": 1.5,
+      "targetYM": 1.75,
+      "radiusM": 0.1,
+      "massKg": 50,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.9
+    }
+  ]
+}

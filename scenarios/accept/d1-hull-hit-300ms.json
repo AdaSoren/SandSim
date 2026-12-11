@@ -1,0 +1,52 @@
+{
+  "name": "d1-hull-hit-300ms",
+  "description": "D1 health fractions: a 50 g steel slug at 300 m/s into the middle of the hull-box left wall, away from the equipment.",
+  "scene": "hull-box",
+  "expect": "Health in [0,1] for every component. Untouched equipment reads 1 within 1e-3. Hull health below 1.",
+  "durationS": 0.1,
+  "stepDtS": 0.001,
+  "sampleIntervalS": 0.001,
+  "snapshotTimesS": [
+    0,
+    0.010000000000000002,
+    0.05,
+    0.1
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      250,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 300,
+      "directionDeg": 0.0,
+      "targetXM": 0.6,
+      "targetYM": 1.2,
+      "radiusM": 0.015,
+      "massKg": 0.05,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.5
+    }
+  ]
+}

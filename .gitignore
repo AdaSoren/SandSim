@@ -1,0 +1,11 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.DS_Store
+TestResults/
+imgui.ini
+runner-output/
+native/build/
+*.so

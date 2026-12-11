@@ -1,0 +1,27 @@
+{
+  "name": "stub-bullet-hull",
+  "description": "Example for the stub harness: a 10 cm steel slug at 800 m/s into the left wall of the stub hull. Replace the scene id with one of your sim's scenes.",
+  "harness": "stub",
+  "scene": "stub-hull",
+  "durationS": 0.01,
+  "stepDtS": 0.001,
+  "snapshotTimesS": [0, 0.005],
+  "snapshotOverlays": ["material", "temperature", "damage", "chunkDebug"],
+  "ranges": { "temperature": [250, 1500] },
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "circle",
+      "radiusM": 0.05,
+      "material": "steel",
+      "speedMs": 800,
+      "directionDeg": 0,
+      "start": "distanceBeforeTarget",
+      "targetXM": 3.2,
+      "targetYM": 4.0,
+      "startDistanceM": 2.5
+    }
+  ]
+}

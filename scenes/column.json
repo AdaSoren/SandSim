@@ -1,0 +1,75 @@
+{
+  "id": "column",
+  "description": "A 0.4 \u00d7 1.0 m column of air between two aluminium side walls, 293 K, heated at the bottom by a copper block. Tests compare convection under down gravity with zero-G.",
+  "widthM": 1.0,
+  "heightM": 2.0,
+  "cellSizeM": 0.02,
+  "originXM": 0,
+  "originYM": 0,
+  "gravity": {
+    "kind": "uniform",
+    "ax": 0,
+    "ay": -9.81
+  },
+  "exterior": "vacuum",
+  "defaultTemperatureK": 293,
+  "components": [
+    {
+      "tag": "walls"
+    },
+    {
+      "tag": "heater"
+    },
+    {
+      "tag": "gas"
+    }
+  ],
+  "ops": [
+    {
+      "label": "left wall",
+      "component": "walls",
+      "xM": 0.2,
+      "yM": 0.4,
+      "wM": 0.04,
+      "hM": 1.2,
+      "material": "aluminium",
+      "bond": "structure",
+      "op": "rect"
+    },
+    {
+      "label": "right wall",
+      "component": "walls",
+      "xM": 0.76,
+      "yM": 0.4,
+      "wM": 0.04,
+      "hM": 1.2,
+      "material": "aluminium",
+      "bond": "structure",
+      "op": "rect"
+    },
+    {
+      "label": "heater",
+      "component": "heater",
+      "xM": 0.24,
+      "yM": 0.4,
+      "wM": 0.52,
+      "hM": 0.06,
+      "material": "copper",
+      "temperatureK": 600,
+      "bond": "structure",
+      "op": "rect"
+    },
+    {
+      "label": "column air",
+      "component": "gas",
+      "xM": 0.24,
+      "yM": 0.46,
+      "wM": 0.52,
+      "hM": 1.14,
+      "species": "air",
+      "pressurePa": 101325,
+      "temperatureK": 293,
+      "op": "gas"
+    }
+  ]
+}

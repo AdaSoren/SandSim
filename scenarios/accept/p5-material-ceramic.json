@@ -1,0 +1,52 @@
+{
+  "name": "p5-material-ceramic",
+  "description": "P5 material feel: a 50 g steel slug at 1 km/s on the 2 cm ceramic plate.",
+  "scene": "plate-ceramic",
+  "expect": "Ceramic fails brittle (many fragments, little bending). Plastic deforms more. Steel is in between.",
+  "durationS": 0.02,
+  "stepDtS": 0.0002,
+  "sampleIntervalS": 0.0002,
+  "snapshotTimesS": [
+    0,
+    0.002,
+    0.01,
+    0.02
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      250,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 1000,
+      "directionDeg": 0.0,
+      "targetXM": 1.5,
+      "targetYM": 1.0,
+      "radiusM": 0.015,
+      "massKg": 0.05,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.9
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "name": "g4-blast-habitat",
+  "description": "G4: a 50 kJ blast in the middle of the closed habitat (air at 101 kPa).",
+  "scene": "habitat",
+  "expect": "Pressure spike, bond breaks where the wall fails, venting through any breach. Audit clean.",
+  "durationS": 0.5,
+  "stepDtS": 0.0005,
+  "sampleIntervalS": 0.0005,
+  "snapshotTimesS": [
+    0,
+    0.001,
+    0.01,
+    0.1,
+    0.5
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      250,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "blast",
+      "name": "blast",
+      "atTimeS": 0,
+      "centerXM": 1.5,
+      "centerYM": 1.0,
+      "energyJ": 50000,
+      "radiusM": 0.15,
+      "durationS": 0.001
+    }
+  ]
+}

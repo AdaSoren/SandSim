@@ -1,0 +1,36 @@
+{
+  "name": "kinetic-3kms",
+  "description": "F3: typical combat (3000 m/s) on the modular ship (S5), 1 cm steel slugs from above at seeded points along the top.",
+  "scene": "ship-modular",
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 3000,
+      "directionDeg": -90,
+      "targetXM": 0,
+      "targetYM": 0,
+      "radiusM": 0.01,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.9
+    }
+  ],
+  "aim": {
+    "xM": 1.6,
+    "yM": 4.8,
+    "wM": 11.3,
+    "hM": 0
+  },
+  "targets": {
+    "medianMs": 20,
+    "p95Ms": 50,
+    "ceilingMs": 100
+  },
+  "maxSimTimeS": 1.0,
+  "durationS": 0.05,
+  "stepDtS": 0.0005,
+  "writeEventFrames": false
+}

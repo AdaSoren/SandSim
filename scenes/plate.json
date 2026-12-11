@@ -1,0 +1,32 @@
+{
+  "id": "plate",
+  "description": "2 cm aluminium plate, 0.4 m tall, standing in vacuum. Room on the left for a projectile to start.",
+  "widthM": 3.0,
+  "heightM": 2.0,
+  "cellSizeM": 0.02,
+  "originXM": 0,
+  "originYM": 0,
+  "gravity": {
+    "kind": "none"
+  },
+  "exterior": "vacuum",
+  "defaultTemperatureK": 293,
+  "components": [
+    {
+      "tag": "plate"
+    }
+  ],
+  "ops": [
+    {
+      "label": "plate",
+      "component": "plate",
+      "xM": 1.5,
+      "yM": 0.8,
+      "wM": 0.02,
+      "hM": 0.4,
+      "material": "aluminium",
+      "bond": "structure",
+      "op": "rect"
+    }
+  ]
+}

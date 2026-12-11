@@ -1,0 +1,128 @@
+{
+  "id": "ship-fighter",
+  "description": "Small fighter, 6.0 \u00d7 2.0 m, 2 cm base cells, zero-G, vacuum outside. Thin aluminium skin, ceramic canopy, plastic cockpit, titanium fuel tank of lh2 (the fuel), copper engine, short wing. Air in the cockpit.",
+  "widthM": 9.0,
+  "heightM": 3.5,
+  "cellSizeM": 0.02,
+  "originXM": 0,
+  "originYM": 0,
+  "gravity": {
+    "kind": "none"
+  },
+  "exterior": "vacuum",
+  "defaultTemperatureK": 293,
+  "components": [
+    {
+      "tag": "hull"
+    },
+    {
+      "tag": "canopy"
+    },
+    {
+      "tag": "cockpit"
+    },
+    {
+      "tag": "fuel_tank"
+    },
+    {
+      "tag": "engine"
+    },
+    {
+      "tag": "wing"
+    }
+  ],
+  "ops": [
+    {
+      "label": "skin",
+      "component": "hull",
+      "xM": 1.5,
+      "yM": 0.75,
+      "wM": 6.0,
+      "hM": 2.0,
+      "thicknessM": 0.02,
+      "material": "aluminium",
+      "bond": "structure",
+      "op": "shell"
+    },
+    {
+      "label": "canopy",
+      "component": "canopy",
+      "xM": 1.62,
+      "yM": 2.4,
+      "wM": 1.4,
+      "hM": 0.33,
+      "material": "ceramic",
+      "bond": "structure",
+      "op": "rect"
+    },
+    {
+      "label": "cockpit interior",
+      "component": "cockpit",
+      "xM": 1.62,
+      "yM": 0.9,
+      "wM": 1.4,
+      "hM": 1.48,
+      "material": "plastic",
+      "bond": "structure",
+      "op": "rect"
+    },
+    {
+      "label": "tank wall",
+      "component": "fuel_tank",
+      "xM": 3.14,
+      "yM": 0.9,
+      "wM": 1.7,
+      "hM": 1.6,
+      "thicknessM": 0.02,
+      "material": "titanium",
+      "bond": "structure",
+      "op": "shell"
+    },
+    {
+      "label": "lh2",
+      "component": "fuel_tank",
+      "xM": 3.18,
+      "yM": 0.94,
+      "wM": 1.62,
+      "hM": 1.52,
+      "material": "lh2",
+      "temperatureK": 20,
+      "bond": "none",
+      "op": "rect"
+    },
+    {
+      "label": "engine",
+      "component": "engine",
+      "xM": 4.96,
+      "yM": 0.9,
+      "wM": 2.38,
+      "hM": 1.6,
+      "material": "copper",
+      "bond": "structure",
+      "op": "rect"
+    },
+    {
+      "label": "wing",
+      "component": "wing",
+      "xM": 3.2,
+      "yM": 0.45,
+      "wM": 2.5,
+      "hM": 0.3,
+      "material": "aluminium",
+      "bond": "structure",
+      "op": "rect"
+    },
+    {
+      "label": "cockpit air",
+      "component": "cockpit",
+      "xM": 1.62,
+      "yM": 0.9,
+      "wM": 1.4,
+      "hM": 1.8,
+      "species": "air",
+      "pressurePa": 101325,
+      "temperatureK": 293,
+      "op": "gas"
+    }
+  ]
+}

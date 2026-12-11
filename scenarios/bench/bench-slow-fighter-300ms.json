@@ -1,0 +1,36 @@
+{
+  "name": "bench-slow-fighter-300ms",
+  "description": "F2: slow/gun hits (300 m/s) on the fighter (S4), 1 cm steel slugs from above at seeded points along the top.",
+  "scene": "ship-fighter",
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 300,
+      "directionDeg": -90,
+      "targetXM": 0,
+      "targetYM": 0,
+      "radiusM": 0.01,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.9
+    }
+  ],
+  "aim": {
+    "xM": 1.6,
+    "yM": 2.75,
+    "wM": 5.8,
+    "hM": 0
+  },
+  "targets": {
+    "medianMs": 15,
+    "p95Ms": 40,
+    "ceilingMs": 80
+  },
+  "maxSimTimeS": 0.5,
+  "durationS": 0.05,
+  "stepDtS": 0.001,
+  "writeEventFrames": false
+}

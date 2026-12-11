@@ -1,0 +1,265 @@
+{
+  "id": "ship-spaced",
+  "description": "Larger hull with Whipple-style spaced armour, 20.0 \u00d7 5.6 m, 4 cm base cells, zero-G, vacuum outside. 2 cm aluminium bumper (thinner than the base cell: must be refined), 40 cm vacuum gap, 4 cm inner hull; a ceramic belt midships on the inner wall; habitat, cargo, a larger cryo tank, engineering. Air in the habitat and cargo bays. Stress test for local event frames and adaptive subdivision.",
+  "widthM": 24.0,
+  "heightM": 8.4,
+  "cellSizeM": 0.04,
+  "originXM": 0,
+  "originYM": 0,
+  "gravity": {
+    "kind": "none"
+  },
+  "exterior": "vacuum",
+  "defaultTemperatureK": 293,
+  "components": [
+    {
+      "tag": "bumper"
+    },
+    {
+      "tag": "hull"
+    },
+    {
+      "tag": "ceramic_belt"
+    },
+    {
+      "tag": "habitat"
+    },
+    {
+      "tag": "cargo_crates"
+    },
+    {
+      "tag": "cryo_tank"
+    },
+    {
+      "tag": "engine"
+    }
+  ],
+  "ops": [
+    {
+      "label": "nose bumper",
+      "component": "bumper",
+      "xM": 2.0,
+      "yM": 1.6,
+      "wM": 0.02,
+      "hM": 5.6,
+      "material": "aluminium",
+      "bond": "structure",
+      "op": "rect"
+    },
+    {
+      "label": "dorsal bumper",
+      "component": "bumper",
+      "xM": 2.42,
+      "yM": 7.6,
+      "wM": 19.58,
+      "hM": 0.02,
+      "material": "aluminium",
+      "bond": "structure",
+      "op": "rect"
+    },
+    {
+      "op": "rect",
+      "label": "nose standoff bottom",
+      "component": "bumper",
+      "xM": 2.02,
+      "yM": 1.6,
+      "wM": 0.4,
+      "hM": 0.04,
+      "material": "aluminium",
+      "bond": "structure"
+    },
+    {
+      "op": "rect",
+      "label": "nose standoff top",
+      "component": "bumper",
+      "xM": 2.02,
+      "yM": 7.16,
+      "wM": 0.4,
+      "hM": 0.04,
+      "material": "aluminium",
+      "bond": "structure"
+    },
+    {
+      "op": "rect",
+      "label": "dorsal standoff left",
+      "component": "bumper",
+      "xM": 2.42,
+      "yM": 7.2,
+      "wM": 0.04,
+      "hM": 0.4,
+      "material": "aluminium",
+      "bond": "structure"
+    },
+    {
+      "op": "rect",
+      "label": "dorsal standoff right",
+      "component": "bumper",
+      "xM": 21.96,
+      "yM": 7.2,
+      "wM": 0.04,
+      "hM": 0.4,
+      "material": "aluminium",
+      "bond": "structure"
+    },
+    {
+      "label": "inner hull",
+      "component": "hull",
+      "xM": 2.42,
+      "yM": 1.6,
+      "wM": 19.58,
+      "hM": 5.6,
+      "thicknessM": 0.04,
+      "material": "aluminium",
+      "bond": "structure",
+      "op": "shell"
+    },
+    {
+      "label": "bulkhead 1",
+      "component": "hull",
+      "xM": 7.46,
+      "yM": 1.64,
+      "wM": 0.03,
+      "hM": 5.52,
+      "material": "aluminium",
+      "bond": "structure",
+      "op": "rect"
+    },
+    {
+      "label": "bulkhead 2",
+      "component": "hull",
+      "xM": 12.49,
+      "yM": 1.64,
+      "wM": 0.03,
+      "hM": 5.52,
+      "material": "aluminium",
+      "bond": "structure",
+      "op": "rect"
+    },
+    {
+      "label": "bulkhead 3",
+      "component": "hull",
+      "xM": 18.02,
+      "yM": 1.64,
+      "wM": 0.03,
+      "hM": 5.52,
+      "material": "aluminium",
+      "bond": "structure",
+      "op": "rect"
+    },
+    {
+      "label": "ceramic belt",
+      "component": "ceramic_belt",
+      "xM": 2.46,
+      "yM": 2.9,
+      "wM": 0.06,
+      "hM": 2.8,
+      "material": "ceramic",
+      "bond": "structure",
+      "op": "rect"
+    },
+    {
+      "label": "habitat fittings",
+      "component": "habitat",
+      "xM": 2.7,
+      "yM": 4.9,
+      "wM": 1.6,
+      "hM": 1.4,
+      "material": "plastic",
+      "bond": "structure",
+      "op": "rect"
+    },
+    {
+      "label": "habitat air",
+      "component": "habitat",
+      "xM": 2.46,
+      "yM": 1.64,
+      "wM": 5.0,
+      "hM": 5.42,
+      "species": "air",
+      "pressurePa": 101325,
+      "temperatureK": 293,
+      "op": "gas"
+    },
+    {
+      "label": "crate A",
+      "component": "cargo_crates",
+      "xM": 7.8,
+      "yM": 4.7,
+      "wM": 1.2,
+      "hM": 1.6,
+      "material": "plastic",
+      "bond": "free",
+      "op": "rect"
+    },
+    {
+      "label": "crate B",
+      "component": "cargo_crates",
+      "xM": 9.2,
+      "yM": 4.7,
+      "wM": 1.2,
+      "hM": 1.6,
+      "material": "plastic",
+      "bond": "free",
+      "op": "rect"
+    },
+    {
+      "label": "cargo air",
+      "component": "hull",
+      "xM": 7.52,
+      "yM": 1.64,
+      "wM": 4.97,
+      "hM": 5.42,
+      "species": "air",
+      "pressurePa": 101325,
+      "temperatureK": 293,
+      "op": "gas"
+    },
+    {
+      "label": "tank wall",
+      "component": "cryo_tank",
+      "xM": 13.0,
+      "yM": 2.1,
+      "wM": 4.4,
+      "hM": 4.2,
+      "thicknessM": 0.03,
+      "material": "titanium",
+      "bond": "structure",
+      "op": "shell"
+    },
+    {
+      "label": "lox",
+      "component": "cryo_tank",
+      "xM": 13.05,
+      "yM": 2.15,
+      "wM": 2.1,
+      "hM": 4.1,
+      "material": "lox",
+      "temperatureK": 90,
+      "bond": "none",
+      "op": "rect"
+    },
+    {
+      "label": "lh2",
+      "component": "cryo_tank",
+      "xM": 15.2,
+      "yM": 2.15,
+      "wM": 2.15,
+      "hM": 4.1,
+      "material": "lh2",
+      "temperatureK": 20,
+      "bond": "none",
+      "op": "rect"
+    },
+    {
+      "label": "engine",
+      "component": "engine",
+      "xM": 18.2,
+      "yM": 2.3,
+      "wM": 3.5,
+      "hM": 3.8,
+      "material": "copper",
+      "bond": "structure",
+      "op": "rect"
+    }
+  ]
+}

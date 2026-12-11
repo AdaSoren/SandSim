@@ -1,0 +1,53 @@
+{
+  "name": "p6-mass-3kms-2x",
+  "description": "P6 heavier means more: a 100 g steel slug (3 cm x 6 cm) at 3000 m/s on the plate.",
+  "scene": "plate",
+  "expect": "The 2x run does deeper or wider damage, or leaves lower plate health, than the 1x run at the same speed.",
+  "durationS": 0.02,
+  "stepDtS": 0.0002,
+  "sampleIntervalS": 0.0002,
+  "snapshotTimesS": [
+    0,
+    0.002,
+    0.01,
+    0.02
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      250,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "rectangle",
+      "material": "steel",
+      "speedMs": 3000,
+      "directionDeg": 0.0,
+      "targetXM": 1.5,
+      "targetYM": 1.0,
+      "lengthM": 0.06,
+      "widthM": 0.03,
+      "massKg": 0.1,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.9
+    }
+  ]
+}

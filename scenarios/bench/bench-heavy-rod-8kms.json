@@ -1,0 +1,37 @@
+{
+  "name": "bench-heavy-rod-8kms",
+  "description": "M6c (added by the entrant, not official): heavy case from Jon's outside profile. A 0.5 m x 2 cm steel rod at 8 km/s (~25 MJ) into the modular ship's nose, through the console into the cargo bay; seeded aim heights 3.2-3.8 m. 20 ms of sim time.",
+  "scene": "ship-modular",
+  "events": [
+    {
+      "type": "projectile",
+      "name": "rod",
+      "atTimeS": 0,
+      "shape": "rod",
+      "material": "steel",
+      "speedMs": 8000,
+      "directionDeg": 0,
+      "lengthM": 0.5,
+      "widthM": 0.02,
+      "targetXM": 0,
+      "targetYM": 0,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.6
+    }
+  ],
+  "aim": {
+    "xM": 1.5,
+    "yM": 3.2,
+    "wM": 0,
+    "hM": 0.6
+  },
+  "targets": {
+    "medianMs": 20,
+    "p95Ms": 50,
+    "ceilingMs": 100
+  },
+  "maxSimTimeS": 1.0,
+  "durationS": 0.02,
+  "stepDtS": 0.0005,
+  "writeEventFrames": false
+}

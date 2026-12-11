@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Namespace stays SandSim.Core.Harness so every entrant's adapter compiles against it unchanged. -->
+    <RootNamespace>SandSim.Core.Harness</RootNamespace>
+    <AssemblyName>SandSim.Harness</AssemblyName>
+    <Description>Shared testing contract (ISimHarness and its plain-data types) plus the stub sim. Loaded once in the default context and shared with every model plugin.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Stub\stub-materials.example.json" LogicalName="SandSim.Core.Harness.Stub.stub-materials.example.json" />
+  </ItemGroup>
+</Project>

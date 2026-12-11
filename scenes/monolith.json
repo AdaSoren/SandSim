@@ -1,0 +1,32 @@
+{
+  "id": "monolith",
+  "description": "Monolithic 6 cm aluminium plate, 1.2 m tall, in vacuum. Same aluminium mass as the bumper plus inner plate in whipple.json.",
+  "widthM": 3.0,
+  "heightM": 2.0,
+  "cellSizeM": 0.02,
+  "originXM": 0,
+  "originYM": 0,
+  "gravity": {
+    "kind": "none"
+  },
+  "exterior": "vacuum",
+  "defaultTemperatureK": 293,
+  "components": [
+    {
+      "tag": "plate"
+    }
+  ],
+  "ops": [
+    {
+      "label": "plate",
+      "component": "plate",
+      "xM": 1.0,
+      "yM": 0.4,
+      "wM": 0.06,
+      "hM": 1.2,
+      "material": "aluminium",
+      "bond": "structure",
+      "op": "rect"
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "name": "k2-6-15kms-bay",
+  "description": "K2.6: a 100 g steel slug (4 cm) at 15000 m/s from above through the cargo bay (crate 2 and the straps).",
+  "scene": "ship-modular",
+  "expect": "Vapour and debris, back-face damage, a local event frame (not the whole ship).",
+  "durationS": 0.02,
+  "stepDtS": 5e-05,
+  "sampleIntervalS": 5e-05,
+  "snapshotTimesS": [
+    0,
+    0.002,
+    0.01,
+    0.02
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      100,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "slug",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 15000,
+      "directionDeg": -90,
+      "targetXM": 6.9,
+      "targetYM": 4.8,
+      "radiusM": 0.02,
+      "massKg": 0.1,
+      "start": "distanceBeforeTarget",
+      "startDistanceM": 0.9
+    }
+  ]
+}

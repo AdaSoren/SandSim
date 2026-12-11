@@ -1,0 +1,52 @@
+{
+  "name": "b3-approach-5ms",
+  "description": "B3 approach, slow: a 10 cm steel ball at 5 m/s launched 0.3 s before contact (1.5 m back, the edge of the grid).",
+  "scene": "plate",
+  "expect": "In a frame while Pending/Running, moving at most 2 view cells per recorded step during approach.",
+  "durationS": 0.8,
+  "stepDtS": 0.01,
+  "sampleIntervalS": 0.01,
+  "snapshotTimesS": [
+    0,
+    0.1,
+    0.2,
+    0.3,
+    0.5
+  ],
+  "snapshotOverlays": [
+    "material",
+    "temperature",
+    "pressure",
+    "damage",
+    "componentId",
+    "bodyId"
+  ],
+  "ranges": {
+    "temperature": [
+      250,
+      5000
+    ],
+    "pressure": [
+      100,
+      5000000
+    ]
+  },
+  "pngScale": 2,
+  "writeEventFrames": true,
+  "events": [
+    {
+      "type": "projectile",
+      "name": "ball",
+      "atTimeS": 0,
+      "shape": "circle",
+      "material": "steel",
+      "speedMs": 5,
+      "directionDeg": 0.0,
+      "targetXM": 1.5,
+      "targetYM": 1.0,
+      "radiusM": 0.05,
+      "start": "timeBeforeTarget",
+      "timeToTargetS": 0.3
+    }
+  ]
+}

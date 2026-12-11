@@ -1,0 +1,32 @@
+{
+  "id": "free-block",
+  "description": "Zero-G vacuum, one free 0.2 \u00d7 0.2 m steel block, not bonded to anything, centred. For momentum tests.",
+  "widthM": 2.0,
+  "heightM": 2.0,
+  "cellSizeM": 0.02,
+  "originXM": 0,
+  "originYM": 0,
+  "gravity": {
+    "kind": "none"
+  },
+  "exterior": "vacuum",
+  "defaultTemperatureK": 293,
+  "components": [
+    {
+      "tag": "block"
+    }
+  ],
+  "ops": [
+    {
+      "label": "block",
+      "component": "block",
+      "xM": 0.9,
+      "yM": 0.9,
+      "wM": 0.2,
+      "hM": 0.2,
+      "material": "steel",
+      "bond": "free",
+      "op": "rect"
+    }
+  ]
+}

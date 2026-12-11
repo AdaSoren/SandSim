@@ -1,0 +1,53 @@
+{
+  "_comment": "EXAMPLE ONLY. Used by the stub harness, which has no physics. It is not a schema for your sim: your sim defines its own materials file with whatever properties it needs, and documents the schema in NOTES.md. The tools only need an id, a name and a display colour per material, which your adapter reports through ISimHarness.Materials. The NAMES are fixed by the brief (section 2.2): vacuum, steel, aluminium, titanium, copper, plastic, ceramic, water, lox, lh2, air, rock.",
+  "materials": [
+    {
+      "name": "vacuum",
+      "color": "#000000"
+    },
+    {
+      "name": "steel",
+      "color": "#8a96a8"
+    },
+    {
+      "name": "aluminium",
+      "color": "#c8ccd2"
+    },
+    {
+      "name": "titanium",
+      "color": "#9aa3ad"
+    },
+    {
+      "name": "copper",
+      "color": "#c87533"
+    },
+    {
+      "name": "plastic",
+      "color": "#e0c060"
+    },
+    {
+      "name": "ceramic",
+      "color": "#e8dcc8"
+    },
+    {
+      "name": "water",
+      "color": "#3a7bd5"
+    },
+    {
+      "name": "lox",
+      "color": "#5ab4e8"
+    },
+    {
+      "name": "lh2",
+      "color": "#b8e0ff"
+    },
+    {
+      "name": "air",
+      "color": "#6f8fb0"
+    },
+    {
+      "name": "rock",
+      "color": "#8a7a62"
+    }
+  ]
+}

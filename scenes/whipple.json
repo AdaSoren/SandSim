@@ -1,0 +1,46 @@
+{
+  "id": "whipple",
+  "description": "Whipple coupon in vacuum: 2 cm aluminium bumper, 40 cm vacuum gap, 4 cm aluminium inner plate, both 1.2 m tall. Same aluminium mass as monolith.json.",
+  "widthM": 3.0,
+  "heightM": 2.0,
+  "cellSizeM": 0.02,
+  "originXM": 0,
+  "originYM": 0,
+  "gravity": {
+    "kind": "none"
+  },
+  "exterior": "vacuum",
+  "defaultTemperatureK": 293,
+  "components": [
+    {
+      "tag": "bumper"
+    },
+    {
+      "tag": "inner"
+    }
+  ],
+  "ops": [
+    {
+      "label": "bumper",
+      "component": "bumper",
+      "xM": 1.0,
+      "yM": 0.4,
+      "wM": 0.02,
+      "hM": 1.2,
+      "material": "aluminium",
+      "bond": "structure",
+      "op": "rect"
+    },
+    {
+      "label": "inner plate",
+      "component": "inner",
+      "xM": 1.42,
+      "yM": 0.4,
+      "wM": 0.04,
+      "hM": 1.2,
+      "material": "aluminium",
+      "bond": "structure",
+      "op": "rect"
+    }
+  ]
+}
