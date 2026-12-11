@@ -121,9 +121,19 @@ static inline int amb_kind_at(const ss_world *w, const uint8_t *amb, int x, int 
     return amb[k];
 }
 
+/* Simulation.Psat (Clausius-Clapeyron through the normal boiling point); expf is glibc's, as MathF.Exp on Linux. */
+static inline float psat(const ss_mats *m, const float *latent_vapour, const float *molar_mass, int id, float t)
+{
+    if (t <= 0 || latent_vapour[id] <= 0) return 0;
+    float a = latent_vapour[id] * molar_mass[id] / 8.314462618f;
+    float x = -a * (1 / t - 1 / m->boil_k[id]);
+    if (x > 50) x = 50;
+    return 101325 * expf(x);
+}
+
 int ss_thermal_run(const ss_world *w, const ss_mats *m, ss_gas *g, ss_gas_tiles *tiles,
                    const uint8_t *sees_space, const uint8_t *amb_kind,
-                   const float *latent_vapour, const float *molar_mass,
+                   const float *latent_vapour, const float *molar_mass, const int32_t *species_index,
                    const ss_thermal_params *p, ss_thermal_scratch *s, ss_thermal_out *out)
 {
     if (!w || !m || !g || !tiles || !sees_space || !p || !s || !out) return -1;
@@ -212,7 +222,36 @@ int ss_thermal_run(const ss_world *w, const ss_mats *m, ss_gas *g, ss_gas_tiles 
     }
     out->lost_energy = lost;
 
-    /* Cells PhaseChanges has to visit (C# walks every condensed cell; the others do nothing there). */
+    /* Cells PhaseChanges has to visit (C# walks every condensed cell; the others do nothing there).
+     * Surface exchange of a material can move mass only if one of its cells has a saturation pressure above zero, or
+     * its vapour is already in a gas cell next to one of them (vapour of m comes only from cells of m, and a cell's
+     * temperature changes in PhaseChanges only through its own exchange). Materials with neither, such as rock at
+     * room temperature (Psat underflows to 0), are left out of the walk: the C# loop does nothing for them. */
+    uint8_t mat_active[1024];
+    int mcount = m->count < 1024 ? m->count : 1024;
+    memset(mat_active, 0, sizeof mat_active);
+    if (m->count > 1024) memset(mat_active, 1, sizeof mat_active); /* (never: keep every material) */
+#pragma omp parallel for num_threads(nt) schedule(static)
+    for (int i = 0; i < n; i++) {
+        if ((s->flag[i] & (F_COND | F_SURF)) != (F_COND | F_SURF)) continue;
+        int id = w->mat[i];
+        if (id >= mcount || mat_active[id] || !(latent_vapour[id] > 0 && molar_mass[id] > 0)) continue;
+        int x = i % W, y = i / W;
+        float t = mat_temperature_from_e(m, id, w->energy[i] / w->mass[i]);
+        int slot = species_index[id];
+        int act = 0;
+        for (int f = 0; f < 4 && !act; f++) {
+            int nx = x + DXs[f], ny = y + DYs[f];
+            if ((unsigned)nx >= (unsigned)W || (unsigned)ny >= (unsigned)H) continue;
+            int j = ny * W + nx;
+            if (!(w->kind[j] == SS_EMPTY && w->body_at[j] == 0 && tile_free(w, j))) continue;
+            if (psat(m, latent_vapour, molar_mass, id, t) > 0 || (slot >= 0 && slot < g->ns && g->rho[slot][j] > 0)) act = 1;
+        }
+        if (act) {
+#pragma omp atomic write
+            mat_active[id] = 1;
+        }
+    }
     int nc = 0;
     {
         int chunks = nt;
@@ -239,7 +278,7 @@ int ss_thermal_run(const ss_world *w, const ss_mats *m, ss_gas *g, ss_gas_tiles 
                     int cand = (k == SS_SOLID && lf >= 0.5f) || (k == SS_LIQUID && lf < 0.5f);
                     int lv = latent_vapour[id] > 0;
                     if (!cand && k == SS_LIQUID && lv) cand = 1;
-                    if (!cand && lv && molar_mass[id] > 0) {
+                    if (!cand && lv && molar_mass[id] > 0 && (id >= mcount || mat_active[id])) {
                         int x = i % W, y = i / W;
                         for (int f = 0; f < 4 && !cand; f++) {
                             int nx = x + DXs[f], ny = y + DYs[f];

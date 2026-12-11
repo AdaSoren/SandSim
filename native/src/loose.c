@@ -244,8 +244,19 @@ int ss_loose_step(const ss_world *w, const ss_world_ext *x, ss_gas *g, ss_gas_ti
     io->moves = 0;
     io->listed = cnt;
     if (cnt == 0) return 0;
-    /* 2. lowest potential first (.NET's order) */
-    ss_dotnet_sort(s->keys, s->arr, cnt);
+    /* 2. lowest potential first (.NET's order). The keys are a function of the cell index and the gravity, and the
+     * sort is deterministic, so the same list under the same gravity sorts the same: reuse last step's order then
+     * (a scene at rest lists the same cells every step). */
+    if (s->prev && s->sorted && s->prev_cnt == cnt && memcmp(&s->prev_grav, gr, sizeof *gr) == 0
+        && memcmp(s->prev, s->arr, sizeof(int32_t) * (size_t)cnt) == 0) {
+        memcpy(s->arr, s->sorted, sizeof(int32_t) * (size_t)cnt);
+        io->sort_cached = 1;
+    } else {
+        if (s->prev) memcpy(s->prev, s->arr, sizeof(int32_t) * (size_t)cnt);
+        ss_dotnet_sort(s->keys, s->arr, cnt);
+        if (s->prev && s->sorted) { memcpy(s->sorted, s->arr, sizeof(int32_t) * (size_t)cnt); s->prev_cnt = cnt; s->prev_grav = *gr; }
+        io->sort_cached = 0;
+    }
     if (++io->moved_gen == 0x7fffffff) { memset(s->moved_stamp, 0, sizeof(int32_t) * (size_t)n); io->moved_gen = 1; }
     const int gen = io->moved_gen;
     const float cell = w->cell;

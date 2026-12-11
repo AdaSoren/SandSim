@@ -129,10 +129,10 @@ public sealed unsafe partial class Simulation
                 if (o.Condensed == 0 && o.AnyGas == 0) return;
                 UpdateSeesSpace();
                 o.LostEnergy = LostEnergy;
-                fixed (byte* sees2 = _seesSpace)
+                fixed (byte* sees2 = _seesSpace) fixed (int* spIdx = Gas.SpeciesIndex)
                 {
                     var tiles = new CNative.GasTiles { Active = (byte*)act, Quiet = quiet };
-                    if (CNative.ss_thermal_run(&w, &m, &g, &tiles, sees2, _ambOn ? amb : null, lv, molar, &prm, &s, &o) != 0)
+                    if (CNative.ss_thermal_run(&w, &m, &g, &tiles, sees2, _ambOn ? amb : null, lv, molar, spIdx, &prm, &s, &o) != 0)
                         throw new InvalidOperationException("ss_thermal_run failed");
                 }
             }
@@ -221,7 +221,10 @@ public sealed unsafe partial class Simulation
     // ------------------------------------------------------------------ loose matter
 
     [NoDeepCopy] private float[] _nlKeys = Array.Empty<float>();
-    [NoDeepCopy] private int[] _nlArr = Array.Empty<int>();
+    [NoDeepCopy] private int[] _nlArr = Array.Empty<int>(), _nlPrev = Array.Empty<int>(), _nlSorted = Array.Empty<int>();
+    private int _nlPrevCnt = -1;
+    private CNative.Gravity _nlPrevGrav;
+    public long CLooseSortsCached;
     private bool UseCLoose => Cfg.CLoose && CNative.Available;
 
     private CNative.Gravity NativeGravity() => new()
@@ -234,7 +237,7 @@ public sealed unsafe partial class Simulation
     private int StepLooseC(float dt)
     {
         int n = W.N;
-        if (_nlKeys.Length != n) { _nlKeys = new float[n]; _nlArr = new int[n]; }
+        if (_nlKeys.Length != n || _nlPrev.Length != n) { _nlKeys = new float[n]; _nlArr = new int[n]; _nlPrev = new int[n]; _nlSorted = new int[n]; _nlPrevCnt = -1; }
         EnsureGasArrays();
         var gr = NativeGravity();
         var io = new CNative.LooseIo { AnchorPx = AnchorPx, AnchorPy = AnchorPy, InjL = InjL, MovedGen = _movedGen };
@@ -250,7 +253,7 @@ public sealed unsafe partial class Simulation
             fixed (int* body = W.BodyAt, owner = W.TileOwner, tidx = W.TileIdx)
             fixed (float* tot = Gas.Total, mx = Gas.Mx, my = Gas.My, en = Gas.En)
             fixed (bool* act = _gasActive) fixed (int* quiet = _gasQuiet)
-            fixed (float* travel = _travel, keys = _nlKeys) fixed (int* stamp = _movedStamp, arr = _nlArr)
+            fixed (float* travel = _travel, keys = _nlKeys) fixed (int* stamp = _movedStamp, arr = _nlArr, prev = _nlPrev, sorted = _nlSorted)
             {
                 var w = NativeWorld(mat, (byte*)kindp, mass, energy, peak, body, owner, tidx);
                 var x = new CNative.WorldExt
@@ -259,9 +262,11 @@ public sealed unsafe partial class Simulation
                 };
                 var g = new CNative.Gas { Ns = ns, Rho = pin.Ptrs, Total = tot, Mx = mx, My = my, En = en };
                 var tiles = new CNative.GasTiles { Active = (byte*)act, Quiet = quiet };
-                var s = new CNative.LooseScratch { Travel = travel, MovedStamp = stamp, Keys = keys, Arr = arr };
+                var s = new CNative.LooseScratch { Travel = travel, MovedStamp = stamp, Keys = keys, Arr = arr, Prev = prev, Sorted = sorted, PrevCnt = _nlPrevCnt, PrevGrav = _nlPrevGrav };
                 if (CNative.ss_loose_step(&w, &x, &g, &tiles, &gr, dt, Math.Max(1, Workers), &s, &io) != 0)
                     throw new InvalidOperationException("ss_loose_step failed");
+                _nlPrevCnt = s.PrevCnt; _nlPrevGrav = s.PrevGrav;
+                if (io.SortCached != 0) CLooseSortsCached++;
             }
         }
         finally { pin.Dispose(); }

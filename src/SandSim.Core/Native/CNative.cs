@@ -12,7 +12,7 @@ namespace SandSim.Core.Native;
 /// </summary>
 public static unsafe class CNative
 {
-    public const int AbiVersion = 5;
+    public const int AbiVersion = 7;
     private const string Lib = "sandsim_c";
 
     static CNative()
@@ -135,13 +135,13 @@ public static unsafe class CNative
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    public struct LooseScratch { public float* Travel; public int* MovedStamp; public float* Keys; public int* Arr; }
+    public struct LooseScratch { public float* Travel; public int* MovedStamp; public float* Keys; public int* Arr; public int* Prev, Sorted; public int PrevCnt; public Gravity PrevGrav; }
 
     [StructLayout(LayoutKind.Sequential)]
     public struct LooseIo
     {
         public double AnchorPx, AnchorPy, InjL;
-        public int MovedGen, Moves, Listed;
+        public int MovedGen, Moves, Listed, SortCached;
     }
 
     [DllImport(Lib)] public static extern int ss_loose_step(World* w, WorldExt* x, Gas* g, GasTiles* t, Gravity* gr, float dt, int threads,
@@ -182,5 +182,5 @@ public static unsafe class CNative
     [DllImport(Lib)] public static extern int ss_max_threads();
     [DllImport(Lib)] public static extern int ss_thermal_prepare(World* w, Mats* m, Gas* g, ThermalParams* p, ThermalScratch* s, ThermalOut* o);
     [DllImport(Lib)] public static extern int ss_thermal_run(World* w, Mats* m, Gas* g, GasTiles* t, byte* seesSpace, byte* ambKind,
-        float* latentVapour, float* molarMass, ThermalParams* p, ThermalScratch* s, ThermalOut* o);
+        float* latentVapour, float* molarMass, int* speciesIndex, ThermalParams* p, ThermalScratch* s, ThermalOut* o);
 }

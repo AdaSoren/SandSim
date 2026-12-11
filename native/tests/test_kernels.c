@@ -54,11 +54,12 @@ static double run_thermal(grid *g, int threads, int steps, float *lost_out)
     int n = g->n;
     ss_thermal_scratch s = { calloc(n, 4), calloc(n, 4), calloc(n, 4), calloc(n, 4), calloc(n, 4), calloc(n, 4), calloc(n, 1), calloc(n, 4) };
     ss_thermal_params p = { 0.005f, 10 * 0.1f * 0.01f, 1000, 3, 0, threads };
+    int32_t spidx[2] = { -1, -1 };
     double lost = 0;
     for (int k = 0; k < steps; k++) {
         ss_thermal_out o = { 0 };
         CHECK(ss_thermal_prepare(&w, &m, &gas, &p, &s, &o) == 0, "prepare");
-        CHECK(ss_thermal_run(&w, &m, &gas, &tiles, g->sees, NULL, lv, mm, &p, &s, &o) == 0, "run");
+        CHECK(ss_thermal_run(&w, &m, &gas, &tiles, g->sees, NULL, lv, mm, spidx, &p, &s, &o) == 0, "run");
         lost += o.lost_energy;
     }
     if (lost_out) *lost_out = (float)lost;

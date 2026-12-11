@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SS_ABI_VERSION 5
+#define SS_ABI_VERSION 7
 
 #if defined(_WIN32)
 #define SS_API __declspec(dllexport)
@@ -99,7 +99,8 @@ typedef struct ss_thermal_scratch {
  *                      refreshes its sees-space cache otherwise, as ThermalSubstep does).
  *  ss_thermal_run:     conduction, gas-solid exchange and radiation, sub-cycled; then the list of cells PhaseChanges
  *                      must visit (ascending): every condensed cell that can melt, freeze, boil, or exchange vapour
- *                      with an open free neighbour. sees_space: per cell, bit f = face f (E,S,W,N) sees open space;
+ *                      with an open free neighbour (materials that cannot evaporate or condense now are left
+ *                      out: see thermal.c). species_index: material id -> gas species slot, -1 if none. sees_space: per cell, bit f = face f (E,S,W,N) sees open space;
  *                      amb_kind: 2(W+H) ghost kinds (AmbIndex order) or NULL without the ambient boundary.
  * Return 0, or -1 on bad arguments.
  */
@@ -107,7 +108,7 @@ SS_API int ss_thermal_prepare(const ss_world *w, const ss_mats *m, const ss_gas 
                               ss_thermal_scratch *s, ss_thermal_out *out);
 SS_API int ss_thermal_run(const ss_world *w, const ss_mats *m, ss_gas *g, ss_gas_tiles *tiles,
                           const uint8_t *sees_space, const uint8_t *amb_kind,
-                          const float *latent_vapour, const float *molar_mass,
+                          const float *latent_vapour, const float *molar_mass, const int32_t *species_index,
                           const ss_thermal_params *p, ss_thermal_scratch *s, ss_thermal_out *out);
 
 /* ------------------------------------------------------------------------------------------------ loose matter */
@@ -133,12 +134,15 @@ typedef struct ss_loose_scratch {
     int32_t *moved_stamp;       /* n, persistent (Simulation._movedStamp) */
     float *keys;                /* n */
     int32_t *arr;               /* n */
+    int32_t *prev, *sorted;     /* n each: last step's scan and its sorted order (exact cache) */
+    int32_t prev_cnt;           /* in/out: entries in prev, -1 = no cache */
+    ss_gravity prev_grav;       /* in/out: the gravity the cache was sorted under */
 } ss_loose_scratch;
 
 typedef struct ss_loose_io {
     double anchor_px, anchor_py, inj_l; /* in/out ledgers */
     int32_t moved_gen;                  /* in/out (Simulation._movedGen) */
-    int32_t moves, listed;              /* out */
+    int32_t moves, listed, sort_cached; /* out */
 } ss_loose_io;
 
 /* Simulation.StepLoose (with gravity; the caller returns 0 without). Returns 0, or -1 on bad arguments. */
