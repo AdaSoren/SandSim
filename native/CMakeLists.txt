@@ -25,7 +25,7 @@ add_library(sandsim_c SHARED
   src/misc.c
   src/thermal.c
   src/loose.c
-  src/gas_faces.c
+  src/gas_faces.c src/gas_cells.c
 )
 target_include_directories(sandsim_c PUBLIC include)
 target_compile_options(sandsim_c PRIVATE ${SS_FLAGS})

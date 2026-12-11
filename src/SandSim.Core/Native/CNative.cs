@@ -12,7 +12,7 @@ namespace SandSim.Core.Native;
 /// </summary>
 public static unsafe class CNative
 {
-    public const int AbiVersion = 7;
+    public const int AbiVersion = 8;
     private const string Lib = "sandsim_c";
 
     static CNative()
@@ -174,6 +174,42 @@ public static unsafe class CNative
         public float GasMinDensity;
         public int LowMach, Hllc;
     }
+
+    public struct GasCellsCtx
+    {
+        public int W, H, TileSize, TilesX, TilesY;
+        public float Cell, Depth, CellVolume, OX, OY;
+        public byte* Open, Sink;
+        public int* ThinStamp;
+        public int ThinGen;
+        public byte* Active, TileCore;
+        public int* TileLevel;
+        public int LtsCycle, LtsK;
+        public void* Gp;
+        public int PrimGen;
+        public Gas* Gas;
+        public byte* Inflow;
+        public float* U0Mx, U0My, U0En, U0Tot;
+        public float* DMx, DMy, DEn;
+        public float** DRho;
+        public int* DStamp, DDone;
+        public int DGen;
+        public int* AnyStamp;
+        public int AnyGen;
+        public int* GNode;
+        public void* Amb;
+        public Gravity Grav;
+        public int HasGravity;
+        public float GasMinDensity, SleepRelTol, SleepAmbientTol, SleepSpeedTol;
+    }
+    public struct GasClip { public int TilePos, Cell, Species; public float Deficit; }
+    public struct GasClipBuf { public GasClip* P; public int N, Cap; }
+
+    [DllImport(Lib)] public static extern int ss_gas_open_cache(World* w, int* pOcc, int pOccLen, int pOccGen, byte* open, int threads);
+    [DllImport(Lib)] public static extern int ss_gas_prep(GasCellsCtx* c, int* tiles, int ntiles, int all, int save, float* tileSmax, int threads);
+    [DllImport(Lib)] public static extern void ss_gas_clip_buf_free(GasClipBuf* b);
+    [DllImport(Lib)] public static extern int ss_gas_apply(GasCellsCtx* c, int* tiles, int ntiles, GasClipBuf* clips, int threads);
+    [DllImport(Lib)] public static extern int ss_gas_finish(GasCellsCtx* c, int* tiles, int ntiles, float h, double* acc, int* updates, byte* changed, int threads);
 
     [DllImport(Lib)] public static extern int ss_gas_faces(GasFaceCtx* c, int* tiles, int ntiles, float h, double* acc, byte* skipped, int threads);
 

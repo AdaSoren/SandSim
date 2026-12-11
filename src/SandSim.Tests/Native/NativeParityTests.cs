@@ -180,7 +180,7 @@ public class NativeParityTests
                 Assert.True(h.TryLoadSceneSpec(AmbientBoundaryTests.Atmosphere(boundary), out var err), err);
                 Assert.True(h.TryLaunchEvent(new BlastSpec { Name = "b", CenterXM = 21, CenterYM = 5, EnergyJ = 2e5, RadiusM = 0.3, DurationS = 0.001 }, out _, out var e), e);
                 for (int k = 0; k < 30; k++) Assert.Equal(StepStatus.Ok, h.Step(1e-3).Status);
-                if (c) Assert.True(h.Sim.CGasTiles > 0, "the C face kernel never ran");
+                if (c) Assert.True(h.Sim.CGasTiles > 0 && h.Sim.CGasCellPasses > 0, "the C gas kernels never ran");
                 string fp = AmbientBoundaryTests.Fingerprint(h.Sim);
                 _log.WriteLine($"{boundary ?? "vacuum"} c={c} threads={threads}: {fp} C gas tiles {h.Sim.CGasTiles} (C# {h.Sim.CGasTilesSkipped})");
                 return fp;

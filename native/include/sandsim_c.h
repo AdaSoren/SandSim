@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SS_ABI_VERSION 7
+#define SS_ABI_VERSION 8
 
 #if defined(_WIN32)
 #define SS_API __declspec(dllexport)
@@ -192,6 +192,57 @@ typedef struct ss_gas_face_ctx {
  * the caller (a body within one cell of it). h: the finest sub-step; a tile steps h * 2^(lts_cycle - level). */
 SS_API int ss_gas_faces(const ss_gas_face_ctx *c, const int32_t *tiles, int32_t ntiles, float h, double *acc,
                         uint8_t *skipped, int32_t threads);
+
+/* ------------------------------------------------------------------------------------------------ gas cell passes */
+
+typedef struct ss_gas_cells_ctx {
+    int32_t w, h, tile_size, tiles_x, tiles_y;
+    float cell, depth, cell_volume, ox, oy;
+    const uint8_t *open;            /* GasOpen cache */
+    const uint8_t *sink;            /* or NULL */
+    const int32_t *thin_stamp;      /* or NULL */
+    int32_t thin_gen;
+    const uint8_t *active;          /* gas tile active flags */
+    const uint8_t *tile_core;       /* Simulation._tileCore or NULL */
+    const int32_t *tile_level;
+    int32_t lts_cycle, lts_k;
+    ss_gas_prim *gp;
+    int32_t prim_gen;
+    ss_gas *gas;
+    uint8_t *inflow;
+    float *u0_mx, *u0_my, *u0_en, *u0_tot;
+    float *d_mx, *d_my, *d_en;
+    float *const *d_rho;
+    const int32_t *d_stamp;
+    int32_t *d_done;
+    int32_t d_gen;
+    int32_t *any_stamp;
+    int32_t any_gen;
+    const int32_t *g_node;          /* or NULL (no nodes) */
+    const ss_amb_ghost *amb;        /* NULL without the ambient boundary */
+    ss_gravity grav;
+    int32_t has_gravity;
+    float gas_min_density, sleep_rel_tol, sleep_ambient_tol, sleep_speed_tol;
+} ss_gas_cells_ctx;
+
+typedef struct ss_gas_clip { int32_t tile_pos, cell, species; float deficit; } ss_gas_clip;
+
+/* BuildOpenCache: open[c] = GasOpenRaw(c). p_occ: Simulation._pOcc (event particles), may be NULL. */
+SS_API int ss_gas_open_cache(const ss_world *w, const int32_t *p_occ, int32_t p_occ_len, int32_t p_occ_gen, uint8_t *open,
+                             int32_t threads);
+/* PrepareSubstep's tile loop (single stage): primitives, inflow reset, start state (save), tile_smax[t] (all). */
+SS_API int ss_gas_prep(const ss_gas_cells_ctx *c, const int32_t *tiles, int32_t ntiles, int32_t all, int32_t save,
+                       float *tile_smax, int32_t threads);
+/* Clips (over-drained cells set to zero) of ss_gas_apply, in the C# order (tile position, cell, species). The
+ * buffer is owned by the caller's handle: zero it once, free it with ss_gas_clip_buf_free. */
+typedef struct ss_gas_clip_buf { ss_gas_clip *p; int32_t n, cap; } ss_gas_clip_buf;
+SS_API void ss_gas_clip_buf_free(ss_gas_clip_buf *b);
+/* The Euler update of GasSubstep (single stage, scatter). */
+SS_API int ss_gas_apply(const ss_gas_cells_ctx *c, const int32_t *tiles, int32_t ntiles, ss_gas_clip_buf *clips,
+                        int32_t threads);
+/* The finish loop: acc 3 doubles per listed tile in/out (AnchorPx, AnchorPy, Lost); updates[q]; changed[q]. */
+SS_API int ss_gas_finish(const ss_gas_cells_ctx *c, const int32_t *tiles, int32_t ntiles, float h, double *acc,
+                         int32_t *updates, uint8_t *changed, int32_t threads);
 
 /* ------------------------------------------------------------------------------------------------ misc */
 

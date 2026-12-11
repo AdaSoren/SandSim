@@ -77,6 +77,7 @@ public sealed partial class Simulation
     private void BuildOpenCache()
     {
         if (_openC.Length != W.N) _openC = new byte[W.N];
+        if (UseCGasCells) { BuildOpenCacheC(); _openOn = true; return; } // C core (Simulation.Native.cs)
         int w = W.W, h = W.H;
         System.Threading.Tasks.Parallel.For(0, Math.Min(Workers, 8), _par, k =>
         {
@@ -506,6 +507,12 @@ public sealed partial class Simulation
         _savedInPrep = save;
         int ns = Gas.Species.Count;
         // Primitive variables for every cell that can be read, and the wave speeds (cycle start: the levels).
+        if (UseCGasCells && _openOn && !rk2)
+        {
+            if (save) foreach (int t in _primTiles) { _tileAcc[t].Clear(); _tileAccFinal[t].Clear(); }
+            GasCellsC(GcPrep, _primTiles, all, save, 0, 0); // C core (Simulation.Native.cs)
+            return;
+        }
         ForTiles(_primTiles, t =>
         {
             var (x0, y0, x1, y1) = TileRect(t);
@@ -637,7 +644,8 @@ public sealed partial class Simulation
             GasPhaseTicks[4] += System.Diagnostics.Stopwatch.GetTimestamp() - q4; q4 = System.Diagnostics.Stopwatch.GetTimestamp();
             // Euler step of this stage (the second stage then blends with the start state).
             bool last = stage == 1;
-            ForTiles(_primTiles, t =>
+            if (!gather && nStages == 1 && UseCGasCells && _openOn) GasCellsC(GcApply, _primTiles, false, false, 0, 0); // C core
+            else ForTiles(_primTiles, t =>
             {
                 var (x0, y0, x1, y1) = TileRect(t);
                 for (int y = y0; y < y1; y++)
@@ -718,7 +726,8 @@ public sealed partial class Simulation
         // Ambient scenes under gravity: a rounding-noise floor for the sleep test (SimConfig.GasSleepAmbientTol).
         float aTol = _ambOn && HasGravity ? Cfg.GasSleepAmbientTol : 0;
         var qf = _quietFlag;
-        ForTiles(_primTiles, t =>
+        if (UseCGasCells && _openOn) GasCellsC(GcFinish, _primTiles, false, false, h, aTol); // C core (Simulation.Native.cs)
+        else ForTiles(_primTiles, t =>
         {
             var acc = _tileAccFinal[t];
             var (x0, y0, x1, y1) = TileRect(t);
