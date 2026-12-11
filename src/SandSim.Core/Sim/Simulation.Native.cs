@@ -143,6 +143,81 @@ public sealed unsafe partial class Simulation
         PhaseChangesC(o.NCandidates);
     }
 
+    // ------------------------------------------------------------------ gas faces
+
+    [NoDeepCopy] private double[] _ngAcc = Array.Empty<double>();
+    [NoDeepCopy] private byte[] _ngSkip = Array.Empty<byte>();
+    [NoDeepCopy] private int[] _ngTiles = Array.Empty<int>();
+    private readonly List<int> _ngRest = new();
+    public long CGasTiles, CGasTilesSkipped;
+
+    /// <summary>The C face kernel takes the scatter path with the open-cell cache (the gather stays in C#).</summary>
+    private bool UseCGasFaces => Cfg.CGas && _openOn && !_gatherOn && CNative.Available;
+
+    /// <summary>FaceTile for every tile of one colour: in C (native/src/gas_faces.c, same floats), except tiles with a
+    /// rigid body next to them (a free body takes a push), which go through the C# FaceTile. Tiles of one colour
+    /// never write the same cell, so the split does not change the result.</summary>
+    private void FaceTilesC(List<int> list, float h, float area, bool simd)
+    {
+        int nt = list.Count;
+        if (nt == 0) return;
+        if (_ngTiles.Length < nt) { int cap = Math.Max(nt, 2 * _ngTiles.Length); _ngTiles = new int[cap]; _ngSkip = new byte[cap]; _ngAcc = new double[8 * cap]; }
+        for (int q = 0; q < nt; q++)
+        {
+            int t = list[q];
+            _ngTiles[q] = t;
+            var a = _tileAcc[t];
+            int o = 8 * q;
+            _ngAcc[o] = a.InjMass; _ngAcc[o + 1] = a.InjEnergy; _ngAcc[o + 2] = a.InjPx; _ngAcc[o + 3] = a.InjPy; _ngAcc[o + 4] = a.InjL;
+            _ngAcc[o + 5] = a.AnchorPx; _ngAcc[o + 6] = a.AnchorPy; _ngAcc[o + 7] = a.AnchorL;
+        }
+        int ns = Gas.Species.Count;
+        float** rhoBuf = stackalloc float*[Math.Max(1, ns)];
+        float** dRhoBuf = stackalloc float*[Math.Max(1, ns)];
+        var pin = new PinnedSpecies();
+        var pinD = new PinnedSpecies();
+        try
+        {
+            pin.Pin(Gas.Rho, rhoBuf);
+            pinD.Pin(_dRho, dRhoBuf);
+            fixed (byte* open = _openC) fixed (bool* sink = _gasSink) fixed (int* thin = _thinStamp)
+            fixed (bool* act = _gasActive) fixed (int* lvl = _tileLevel, tidx = W.TileIdx, body = W.BodyAt)
+            fixed (GasPrimRec* gp = _gp)
+            fixed (float* tot = Gas.Total, mx = Gas.Mx, my = Gas.My, en = Gas.En)
+            fixed (float* dmx = _dMx, dmy = _dMy, den = _dEn) fixed (int* dst = _dStamp) fixed (byte* infl = _inflow)
+            fixed (AmbGhost* amb = _amb) fixed (float* ambY = _ambY)
+            fixed (int* tiles = _ngTiles) fixed (double* acc = _ngAcc) fixed (byte* skip = _ngSkip)
+            {
+                var g = new CNative.Gas { Ns = ns, Rho = pin.Ptrs, Total = tot, Mx = mx, My = my, En = en };
+                var c = new CNative.GasFaceCtx
+                {
+                    W = W.W, H = W.H, TileSize = W.TileSize, TilesX = W.TilesX, TilesY = W.TilesY,
+                    Cell = W.Cell, Depth = Depth, CellVolume = W.CellVolume, OX = W.OX, OY = W.OY,
+                    Open = open, Sink = _gasSink.Length > 0 ? (byte*)sink : null, ThinStamp = _thinStamp.Length == W.N ? thin : null, ThinGen = _thinGen,
+                    Active = (byte*)act, TileLevel = lvl, TileIdx = tidx, BodyAt = body, LtsCycle = _ltsCycle,
+                    Gp = gp, Gas = &g, DMx = dmx, DMy = dmy, DEn = den, DRho = pinD.Ptrs, DStamp = dst, DGen = _dGen, Inflow = infl,
+                    Amb = _ambOn ? amb : null, AmbY = ambY, AmbNs = _ambNs, AmbOn = _ambOn ? 1 : 0,
+                    Grav = NativeGravity(), HasGravity = HasGravity ? 1 : 0, GasMinDensity = Cfg.GasMinDensity,
+                    LowMach = Cfg.GasLowMach ? 1 : 0, Hllc = Cfg.GasHllc ? 1 : 0,
+                };
+                if (CNative.ss_gas_faces(&c, tiles, nt, h, acc, skip, Math.Max(1, Workers)) != 0) throw new InvalidOperationException("ss_gas_faces failed");
+            }
+        }
+        finally { pin.Dispose(); pinD.Dispose(); }
+        _ngRest.Clear();
+        for (int q = 0; q < nt; q++)
+        {
+            int t = _ngTiles[q];
+            if (_ngSkip[q] != 0) { _ngRest.Add(t); continue; }
+            var a = _tileAcc[t];
+            int o = 8 * q;
+            a.InjMass = _ngAcc[o]; a.InjEnergy = _ngAcc[o + 1]; a.InjPx = _ngAcc[o + 2]; a.InjPy = _ngAcc[o + 3]; a.InjL = _ngAcc[o + 4];
+            a.AnchorPx = _ngAcc[o + 5]; a.AnchorPy = _ngAcc[o + 6]; a.AnchorL = _ngAcc[o + 7];
+        }
+        CGasTiles += nt - _ngRest.Count; CGasTilesSkipped += _ngRest.Count;
+        if (_ngRest.Count > 0) ForTiles(_ngRest, t => FaceTile(t, h, area, simd));
+    }
+
     // ------------------------------------------------------------------ loose matter
 
     [NoDeepCopy] private float[] _nlKeys = Array.Empty<float>();

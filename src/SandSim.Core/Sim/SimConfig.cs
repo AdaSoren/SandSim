@@ -26,6 +26,8 @@ public sealed class SimConfig
     public bool CThermal { get; set; } = true;
     /// <summary>Loose granular / liquid motion: the per-step scan and sort in C (same order and results).</summary>
     public bool CLoose { get; set; } = true;
+    /// <summary>Gas: face fluxes (and the passes added later) in C (same floats as the C# scatter path).</summary>
+    public bool CGas { get; set; } = true;
 
     public float SlabDepthM { get; set; } = 0.01f;
     public int TileCells { get; set; } = 4;

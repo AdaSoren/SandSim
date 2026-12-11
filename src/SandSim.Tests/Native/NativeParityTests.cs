@@ -28,6 +28,7 @@ public class NativeParityTests
         var d = SimData.LoadDefault();
         d.Config.CThermal = c;
         d.Config.CLoose = c;
+        d.Config.CGas = c;
         return d;
     }
 
@@ -47,7 +48,7 @@ public class NativeParityTests
                 var r = h.Step(dt);
                 Assert.True(r.Status == StepStatus.Ok, "step failed: " + h.Sim.LastError);
             }
-            return (AmbientBoundaryTests.Fingerprint(h.Sim), h.Sim.CThermalSteps + h.Sim.CLooseSteps, h);
+            return (AmbientBoundaryTests.Fingerprint(h.Sim), h.Sim.CThermalSteps + h.Sim.CLooseSteps + h.Sim.CGasTiles, h);
         }
         finally { if (threads != null) Environment.SetEnvironmentVariable("SANDSIM_THREADS", prev); }
     }
@@ -160,6 +161,35 @@ public class NativeParityTests
         string a = Run(true, 6), b = Run(false, 6), c1 = Run(true, 1);
         Assert.Equal(b, a);
         Assert.Equal(a, c1);
+    }
+
+    /// <summary>Ambient boundary under gravity (planet-city's case): a blast 2.5 m from the right edge of a hydrostatic
+    /// atmosphere over rock, with ambient ghosts, levelled rows, sleeping sky; and the same slab with vacuum edges.</summary>
+    [Theory, Trait("Speed", "fast")]
+    [InlineData("ambient")]
+    [InlineData(null)]
+    public void Atmosphere_blast_matches_csharp(string? boundary)
+    {
+        string Run(bool c, int threads)
+        {
+            string prev = Environment.GetEnvironmentVariable("SANDSIM_THREADS") ?? "";
+            Environment.SetEnvironmentVariable("SANDSIM_THREADS", threads.ToString());
+            try
+            {
+                using var h = new SandSimHarness(Data(c));
+                Assert.True(h.TryLoadSceneSpec(AmbientBoundaryTests.Atmosphere(boundary), out var err), err);
+                Assert.True(h.TryLaunchEvent(new BlastSpec { Name = "b", CenterXM = 21, CenterYM = 5, EnergyJ = 2e5, RadiusM = 0.3, DurationS = 0.001 }, out _, out var e), e);
+                for (int k = 0; k < 30; k++) Assert.Equal(StepStatus.Ok, h.Step(1e-3).Status);
+                if (c) Assert.True(h.Sim.CGasTiles > 0, "the C face kernel never ran");
+                string fp = AmbientBoundaryTests.Fingerprint(h.Sim);
+                _log.WriteLine($"{boundary ?? "vacuum"} c={c} threads={threads}: {fp} C gas tiles {h.Sim.CGasTiles} (C# {h.Sim.CGasTilesSkipped})");
+                return fp;
+            }
+            finally { Environment.SetEnvironmentVariable("SANDSIM_THREADS", prev); }
+        }
+        string a = Run(true, 6), b = Run(false, 6), a1 = Run(true, 1);
+        Assert.Equal(b, a);
+        Assert.Equal(a, a1);
     }
 
     /// <summary>The C kernels give the same state at 1 and 6 threads.</summary>

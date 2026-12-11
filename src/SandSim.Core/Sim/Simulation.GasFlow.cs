@@ -632,6 +632,7 @@ public sealed partial class Simulation
             // M6e: faces write per-cell side slots (no shared writes), so all due tiles run in one loop.
             if (gather) { _slotsDirty = true; ForTiles(_dueTiles, t => FaceTile(t, h, area, simd)); }
             // Faces, in 4 colours of tiles: tiles of one colour are two apart, so no two write the same cell.
+            else if (UseCGasFaces) foreach (var list in _colourTiles) FaceTilesC(list, h, area, simd); // C core (Simulation.Native.cs)
             else foreach (var list in _colourTiles) ForTiles(list, t => FaceTile(t, h, area, simd));
             GasPhaseTicks[4] += System.Diagnostics.Stopwatch.GetTimestamp() - q4; q4 = System.Diagnostics.Stopwatch.GetTimestamp();
             // Euler step of this stage (the second stage then blends with the start state).

@@ -12,7 +12,7 @@ namespace SandSim.Core.Native;
 /// </summary>
 public static unsafe class CNative
 {
-    public const int AbiVersion = 4;
+    public const int AbiVersion = 5;
     private const string Lib = "sandsim_c";
 
     static CNative()
@@ -147,6 +147,35 @@ public static unsafe class CNative
     [DllImport(Lib)] public static extern int ss_loose_step(World* w, WorldExt* x, Gas* g, GasTiles* t, Gravity* gr, float dt, int threads,
         LooseScratch* s, LooseIo* io);
     [DllImport(Lib)] public static extern void ss_dotnet_sort(float* keys, int* items, int n);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct GasFaceCtx
+    {
+        public int W, H, TileSize, TilesX, TilesY;
+        public float Cell, Depth, CellVolume, OX, OY;
+        public byte* Open, Sink;
+        public int* ThinStamp;
+        public int ThinGen;
+        public byte* Active;
+        public int* TileLevel, TileIdx, BodyAt;
+        public int LtsCycle;
+        public void* Gp;
+        public Gas* Gas;
+        public float* DMx, DMy, DEn;
+        public float** DRho;
+        public int* DStamp;
+        public int DGen;
+        public byte* Inflow;
+        public void* Amb;
+        public float* AmbY;
+        public int AmbNs, AmbOn;
+        public Gravity Grav;
+        public int HasGravity;
+        public float GasMinDensity;
+        public int LowMach, Hllc;
+    }
+
+    [DllImport(Lib)] public static extern int ss_gas_faces(GasFaceCtx* c, int* tiles, int ntiles, float h, double* acc, byte* skipped, int threads);
 
     [DllImport(Lib)] public static extern int ss_abi_version();
     [DllImport(Lib)] public static extern IntPtr ss_build_info();

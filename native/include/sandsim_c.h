@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SS_ABI_VERSION 4
+#define SS_ABI_VERSION 5
 
 #if defined(_WIN32)
 #define SS_API __declspec(dllexport)
@@ -147,6 +147,47 @@ SS_API int ss_loose_step(const ss_world *w, const ss_world_ext *x, ss_gas *g, ss
 
 /* Array.Sort(float[] keys, int[] items) exactly as .NET orders them (introsort; exposed for tests). */
 SS_API void ss_dotnet_sort(float *keys, int32_t *items, int32_t n);
+
+/* ------------------------------------------------------------------------------------------------ gas faces */
+
+/* Simulation.GasPrimRec (primitive variables of a cell for the current sub-step). */
+typedef struct ss_gas_prim { float rho, u, v, p, c, h, t, t0, phi, s; int32_t stamp; } ss_gas_prim;
+/* Simulation.AmbGhost (one grid-edge face of an ambient scene). */
+typedef struct ss_amb_ghost { uint8_t kind; float rho, p, e, c, h, rho_c, p_c, t, s; } ss_amb_ghost;
+
+typedef struct ss_gas_face_ctx {
+    int32_t w, h, tile_size, tiles_x, tiles_y;
+    float cell, depth, cell_volume, ox, oy;
+    const uint8_t *open;            /* GasOpen cache (Simulation._openC) */
+    const uint8_t *sink;            /* Simulation._gasSink or NULL (no sink) */
+    const int32_t *thin_stamp;      /* Simulation._thinStamp or NULL */
+    int32_t thin_gen;
+    const uint8_t *active;          /* gas tile active flags */
+    const int32_t *tile_level;      /* LTS level per tile */
+    const int32_t *tile_idx;        /* tile of each cell */
+    const int32_t *body_at;
+    int32_t lts_cycle;
+    const ss_gas_prim *gp;
+    const ss_gas *gas;              /* rho, total, en read */
+    float *d_mx, *d_my, *d_en;
+    float *const *d_rho;
+    int32_t *d_stamp;
+    int32_t d_gen;
+    uint8_t *inflow;
+    const ss_amb_ghost *amb;        /* NULL without the ambient boundary */
+    const float *amb_y;
+    int32_t amb_ns, amb_on;
+    ss_gravity grav;
+    int32_t has_gravity;
+    float gas_min_density;
+    int32_t low_mach, hllc;
+} ss_gas_face_ctx;
+
+/* FaceTile for each listed tile (all of one colour: no two write the same cell). acc: 8 doubles per listed tile, in
+ * and out (InjMass, InjEnergy, InjPx, InjPy, InjL, AnchorPx, AnchorPy, AnchorL). skipped[q] = 1 for a tile left to
+ * the caller (a body within one cell of it). h: the finest sub-step; a tile steps h * 2^(lts_cycle - level). */
+SS_API int ss_gas_faces(const ss_gas_face_ctx *c, const int32_t *tiles, int32_t ntiles, float h, double *acc,
+                        uint8_t *skipped, int32_t threads);
 
 /* ------------------------------------------------------------------------------------------------ misc */
 
