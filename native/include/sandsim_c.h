@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SS_ABI_VERSION 3
+#define SS_ABI_VERSION 4
 
 #if defined(_WIN32)
 #define SS_API __declspec(dllexport)
@@ -109,6 +109,44 @@ SS_API int ss_thermal_run(const ss_world *w, const ss_mats *m, ss_gas *g, ss_gas
                           const uint8_t *sees_space, const uint8_t *amb_kind,
                           const float *latent_vapour, const float *molar_mass,
                           const ss_thermal_params *p, ss_thermal_scratch *s, ss_thermal_out *out);
+
+/* ------------------------------------------------------------------------------------------------ loose matter */
+
+enum { SS_GRAV_NONE = 0, SS_GRAV_UNIFORM = 1, SS_GRAV_POINT = 2 };
+
+typedef struct ss_gravity {
+    int32_t kind;
+    float gx, gy, gcx, gcy, gmag;
+} ss_gravity;
+
+/* The rest of the base grid a cell move copies (World.cs). */
+typedef struct ss_world_ext {
+    int16_t *mat_w;             /* same array as ss_world.mat, writable */
+    int16_t *comp;
+    float *damage, *bond_scale, *vx, *vy;
+    uint8_t *flags, *bonds;
+    float ox, oy;               /* grid origin (World.OX, OY) */
+} ss_world_ext;
+
+typedef struct ss_loose_scratch {
+    float *travel;              /* n, persistent (Simulation._travel) */
+    int32_t *moved_stamp;       /* n, persistent (Simulation._movedStamp) */
+    float *keys;                /* n */
+    int32_t *arr;               /* n */
+} ss_loose_scratch;
+
+typedef struct ss_loose_io {
+    double anchor_px, anchor_py, inj_l; /* in/out ledgers */
+    int32_t moved_gen;                  /* in/out (Simulation._movedGen) */
+    int32_t moves, listed;              /* out */
+} ss_loose_io;
+
+/* Simulation.StepLoose (with gravity; the caller returns 0 without). Returns 0, or -1 on bad arguments. */
+SS_API int ss_loose_step(const ss_world *w, const ss_world_ext *x, ss_gas *g, ss_gas_tiles *tiles, const ss_gravity *gr,
+                         float dt, int32_t threads, ss_loose_scratch *s, ss_loose_io *io);
+
+/* Array.Sort(float[] keys, int[] items) exactly as .NET orders them (introsort; exposed for tests). */
+SS_API void ss_dotnet_sort(float *keys, int32_t *items, int32_t n);
 
 /* ------------------------------------------------------------------------------------------------ misc */
 

@@ -12,7 +12,7 @@ namespace SandSim.Core.Native;
 /// </summary>
 public static unsafe class CNative
 {
-    public const int AbiVersion = 3;
+    public const int AbiVersion = 4;
     private const string Lib = "sandsim_c";
 
     static CNative()
@@ -121,6 +121,32 @@ public static unsafe class CNative
         public byte* Flag;
         public int* Candidates;
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Gravity { public int Kind; public float Gx, Gy, GcX, GcY, Gmag; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WorldExt
+    {
+        public short* MatW, Comp;
+        public float* Damage, BondScale, Vx, Vy;
+        public byte* Flags, Bonds;
+        public float OX, OY;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct LooseScratch { public float* Travel; public int* MovedStamp; public float* Keys; public int* Arr; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct LooseIo
+    {
+        public double AnchorPx, AnchorPy, InjL;
+        public int MovedGen, Moves, Listed;
+    }
+
+    [DllImport(Lib)] public static extern int ss_loose_step(World* w, WorldExt* x, Gas* g, GasTiles* t, Gravity* gr, float dt, int threads,
+        LooseScratch* s, LooseIo* io);
+    [DllImport(Lib)] public static extern void ss_dotnet_sort(float* keys, int* items, int n);
 
     [DllImport(Lib)] public static extern int ss_abi_version();
     [DllImport(Lib)] public static extern IntPtr ss_build_info();

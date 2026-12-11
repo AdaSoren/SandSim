@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>SandSim.Tests</RootNamespace>
     <AssemblyName>SandSim.Tests</AssemblyName>
   </PropertyGroup>

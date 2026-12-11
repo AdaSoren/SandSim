@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using SandSim.Core.Harness;
 using SandSim.Core.Native;
 
 namespace SandSim.Core.Sim;
@@ -140,6 +141,60 @@ public sealed unsafe partial class Simulation
         LostEnergy = o.LostEnergy;
         CThermalSteps++;
         PhaseChangesC(o.NCandidates);
+    }
+
+    // ------------------------------------------------------------------ loose matter
+
+    [NoDeepCopy] private float[] _nlKeys = Array.Empty<float>();
+    [NoDeepCopy] private int[] _nlArr = Array.Empty<int>();
+    private bool UseCLoose => Cfg.CLoose && CNative.Available;
+
+    private CNative.Gravity NativeGravity() => new()
+    {
+        Kind = GravKind switch { GravityKind.Uniform => 1, GravityKind.Point => 2, _ => 0 },
+        Gx = Gx, Gy = Gy, GcX = GcX, GcY = GcY, Gmag = Gmag,
+    };
+
+    /// <summary>StepLoose on the C core (native/src/loose.c): the scan, .NET's sort order and the serial move loop.</summary>
+    private int StepLooseC(float dt)
+    {
+        int n = W.N;
+        if (_nlKeys.Length != n) { _nlKeys = new float[n]; _nlArr = new int[n]; }
+        EnsureGasArrays();
+        var gr = NativeGravity();
+        var io = new CNative.LooseIo { AnchorPx = AnchorPx, AnchorPy = AnchorPy, InjL = InjL, MovedGen = _movedGen };
+        int ns = Gas.Species.Count;
+        float** rhoBuf = stackalloc float*[Math.Max(1, ns)];
+        var pin = new PinnedSpecies();
+        try
+        {
+            pin.Pin(Gas.Rho, rhoBuf);
+            fixed (short* mat = W.Mat, comp = W.Comp) fixed (CellKind* kindp = W.Kind) fixed (CellFlags* flagp = W.Flags)
+            fixed (byte* bonds = W.Bonds)
+            fixed (float* mass = W.Mass, energy = W.Energy, peak = W.PeakT, dmg = W.Damage, bs = W.BondScale, vx = W.Vx, vy = W.Vy)
+            fixed (int* body = W.BodyAt, owner = W.TileOwner, tidx = W.TileIdx)
+            fixed (float* tot = Gas.Total, mx = Gas.Mx, my = Gas.My, en = Gas.En)
+            fixed (bool* act = _gasActive) fixed (int* quiet = _gasQuiet)
+            fixed (float* travel = _travel, keys = _nlKeys) fixed (int* stamp = _movedStamp, arr = _nlArr)
+            {
+                var w = NativeWorld(mat, (byte*)kindp, mass, energy, peak, body, owner, tidx);
+                var x = new CNative.WorldExt
+                {
+                    MatW = mat, Comp = comp, Damage = dmg, BondScale = bs, Vx = vx, Vy = vy, Flags = (byte*)flagp, Bonds = bonds, OX = W.OX, OY = W.OY,
+                };
+                var g = new CNative.Gas { Ns = ns, Rho = pin.Ptrs, Total = tot, Mx = mx, My = my, En = en };
+                var tiles = new CNative.GasTiles { Active = (byte*)act, Quiet = quiet };
+                var s = new CNative.LooseScratch { Travel = travel, MovedStamp = stamp, Keys = keys, Arr = arr };
+                if (CNative.ss_loose_step(&w, &x, &g, &tiles, &gr, dt, Math.Max(1, Workers), &s, &io) != 0)
+                    throw new InvalidOperationException("ss_loose_step failed");
+            }
+        }
+        finally { pin.Dispose(); }
+        CLooseSteps++;
+        if (io.Listed == 0) return 0;
+        AnchorPx = io.AnchorPx; AnchorPy = io.AnchorPy; InjL = io.InjL; _movedGen = io.MovedGen;
+        if (io.Moves > 0) { Version++; _topologyVersion++; }
+        return io.Moves;
     }
 
     /// <summary>PhaseChanges over the C kernel's candidate cells, in index order, with the same body as the C# loop.

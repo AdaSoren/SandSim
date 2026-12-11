@@ -462,6 +462,7 @@ public sealed partial class Simulation
         if (!HasGravity) return 0;
         int n = W.N;
         if (_travel.Length != n) { _travel = new float[n]; _movedStamp = new int[n]; }
+        if (UseCLoose) return StepLooseC(dt); // C core (Simulation.Native.cs), same order and results
         _loose.Clear();
         for (int i = 0; i < n; i++)
             if ((W.Kind[i] == CellKind.Granular || W.Kind[i] == CellKind.Liquid) && Free(i)) _loose.Add(i);

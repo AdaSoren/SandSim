@@ -86,6 +86,82 @@ public class NativeParityTests
     [Fact, Trait("Speed", "fast")]
     public void Hyper_plate_matches_csharp() => Same("accept/p3-hyper-plate.json", 0.01);
 
+    /// <summary>ss_dotnet_sort leaves keys and items in exactly the order Array.Sort(keys, items) does, including the
+    /// order of equal keys (an unstable introsort): rows of equal potential, sorted, reversed, all equal, short runs.</summary>
+    [Fact, Trait("Speed", "fast")]
+    public unsafe void C_sort_matches_Array_Sort()
+    {
+        var rng = new Random(12345);
+        foreach (int n in new[] { 0, 1, 2, 3, 5, 16, 17, 33, 100, 1000, 20000, 100003 })
+            foreach (int kind in new[] { 0, 1, 2, 3, 4 })
+            {
+                var k = new float[n]; var v = new int[n];
+                for (int i = 0; i < n; i++)
+                {
+                    v[i] = i;
+                    k[i] = kind switch { 0 => rng.Next(0, 20), 1 => (float)rng.NextDouble(), 2 => i / 7, 3 => -(i / 3), _ => 1f };
+                }
+                var k2 = (float[])k.Clone(); var v2 = (int[])v.Clone();
+                Array.Sort(k, v);
+                fixed (float* pk = k2) fixed (int* pv = v2) CNative.ss_dotnet_sort(pk, pv, n);
+                Assert.True(k.AsSpan().SequenceEqual(k2) && v.AsSpan().SequenceEqual(v2), $"n {n} kind {kind}");
+            }
+    }
+
+    /// <summary>Sand and water falling onto rock under gravity, with air (loose moves, gas swaps, wakes).</summary>
+    internal static SceneSpec FallingPile(bool air) => SceneSpec.Parse((air ? """
+        { "id": "falling-pile", "description": "sand and water falling into air", "widthM": 4, "heightM": 3, "cellSizeM": 0.1,
+          "gravity": { "kind": "uniform", "ax": 0, "ay": -9.81 }, "defaultTemperatureK": 293,
+          "components": [ { "tag": "ground" }, { "tag": "pile" } ],
+          "ops": [
+            { "op": "gas", "species": "air", "xM": 0, "yM": 0, "wM": 4, "hM": 3, "pressurePa": 101325, "temperatureK": 293 },
+        """ : """
+        { "id": "falling-pile", "description": "sand and water falling in vacuum", "widthM": 4, "heightM": 3, "cellSizeM": 0.1,
+          "gravity": { "kind": "uniform", "ax": 0, "ay": -9.81 }, "defaultTemperatureK": 293,
+          "components": [ { "tag": "ground" }, { "tag": "pile" } ],
+          "ops": [
+        """) + """
+            { "op": "rect", "component": "ground", "material": "rock", "bond": "structure", "xM": 0, "yM": 0, "wM": 4, "hM": 0.5 },
+            { "op": "rect", "component": "ground", "material": "rock", "bond": "structure", "xM": 2.0, "yM": 0.5, "wM": 0.3, "hM": 0.6 },
+            { "op": "rect", "component": "pile", "material": "rock", "bond": "none", "xM": 0.5, "yM": 1.5, "wM": 1.2, "hM": 1.0 },
+            { "op": "rect", "component": "pile", "material": "water", "bond": "none", "xM": 2.4, "yM": 1.8, "wM": 1.0, "hM": 0.8 }
+          ] }
+        """);
+
+    /// <summary>Loose rubble and water falling in vacuum (fast) and through air (slow: the air never settles).</summary>
+    [Theory, Trait("Speed", "fast")]
+    [InlineData(false)]
+    public void Falling_pile_matches_csharp(bool air) => FallingPile_(air);
+
+    [Fact, Trait("Speed", "slow")]
+    public void Falling_pile_in_air_matches_csharp() => FallingPile_(true);
+
+    private void FallingPile_(bool air)
+    {
+        string Run(bool c, int threads)
+        {
+            string prev = Environment.GetEnvironmentVariable("SANDSIM_THREADS") ?? "";
+            Environment.SetEnvironmentVariable("SANDSIM_THREADS", threads.ToString());
+            try
+            {
+                using var h = new SandSimHarness(Data(c));
+                Assert.True(h.TryLoadSceneSpec(FallingPile(air), out var err), err);
+                var kind0 = (CellKind[])h.Sim.W.Kind.Clone();
+                for (int k = 0; k < (air ? 120 : 60); k++) Assert.Equal(StepStatus.Ok, h.Step(0.02).Status);
+                if (c) Assert.True(h.Sim.CLooseSteps > 0);
+                int moved = 0;
+                for (int i = 0; i < kind0.Length; i++) if (kind0[i] != h.Sim.W.Kind[i]) moved++;
+                Assert.True(moved > 50, $"only {moved} cells changed: the pile did not fall");
+                _log.WriteLine($"c={c} threads={threads}: {AmbientBoundaryTests.Fingerprint(h.Sim)} loose steps {h.Sim.CLooseSteps}");
+                return AmbientBoundaryTests.Fingerprint(h.Sim);
+            }
+            finally { Environment.SetEnvironmentVariable("SANDSIM_THREADS", prev); }
+        }
+        string a = Run(true, 6), b = Run(false, 6), c1 = Run(true, 1);
+        Assert.Equal(b, a);
+        Assert.Equal(a, c1);
+    }
+
     /// <summary>The C kernels give the same state at 1 and 6 threads.</summary>
     [Fact, Trait("Speed", "fast")]
     public void C_kernels_same_at_1_and_6_threads()
