@@ -1,0 +1,185 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using SandSim.Core.Native;
+
+namespace SandSim.Core.Sim;
+
+/// <summary>
+/// The C core (claude-v2-c): pinning and parameter blocks for the C kernels, and the thermal step that uses them.
+/// Each kernel has a SimConfig switch (CThermal, ...); off, or without libsandsim_c, the C# code runs unchanged.
+/// </summary>
+public sealed unsafe partial class Simulation
+{
+    /// <summary>Which C kernels ran at least once in this simulation (metrics: c_thermal ...).</summary>
+    public long CThermalSteps, CLooseSteps;
+
+    // Per-material arrays for the kernels (the derived energies come from the MaterialDef getters: same floats).
+    [NoDeepCopy] private float[] _nmCpS = Array.Empty<float>(), _nmCpL = Array.Empty<float>(), _nmCv = Array.Empty<float>(),
+        _nmMelt = Array.Empty<float>(), _nmBoil = Array.Empty<float>(), _nmLf = Array.Empty<float>(), _nmEms = Array.Empty<float>(),
+        _nmEme = Array.Empty<float>(), _nmEbs = Array.Empty<float>(), _nmEbe = Array.Empty<float>(), _nmCond = Array.Empty<float>(),
+        _nmLCond = Array.Empty<float>(), _nmPack = Array.Empty<float>(), _nmEmis = Array.Empty<float>(), _nmLv = Array.Empty<float>(),
+        _nmMolar = Array.Empty<float>();
+
+    private void EnsureNativeMats()
+    {
+        int n = Mats.Count;
+        if (_nmCpS.Length == n) return;
+        _nmCpS = new float[n]; _nmCpL = new float[n]; _nmCv = new float[n]; _nmMelt = new float[n]; _nmBoil = new float[n];
+        _nmLf = new float[n]; _nmEms = new float[n]; _nmEme = new float[n]; _nmEbs = new float[n]; _nmEbe = new float[n];
+        _nmCond = new float[n]; _nmLCond = new float[n]; _nmPack = new float[n]; _nmEmis = new float[n]; _nmLv = new float[n];
+        _nmMolar = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            var md = Mats[i];
+            _nmCpS[i] = md.CpSolid; _nmCpL[i] = md.CpLiquid; _nmCv[i] = md.CvGas; _nmMelt[i] = md.MeltK; _nmBoil[i] = md.BoilK;
+            _nmLf[i] = md.LatentFusion; _nmEms[i] = md.EMeltStart; _nmEme[i] = md.EMeltEnd; _nmEbs[i] = md.EBoilStart;
+            _nmEbe[i] = md.EBoilEnd; _nmCond[i] = md.Conductivity; _nmLCond[i] = md.LiquidConductivity;
+            _nmPack[i] = md.GranularPacking; _nmEmis[i] = md.Emissivity; _nmLv[i] = md.LatentVapour; _nmMolar[i] = md.MolarMass;
+        }
+    }
+
+    /// <summary>Pins the per-species gas arrays for one call; builds the float** the C side reads.</summary>
+    private ref struct PinnedSpecies
+    {
+        private GCHandle[]? _h;
+        public float** Ptrs;
+        public void Pin(List<float[]> rho, float** buf)
+        {
+            _h = new GCHandle[rho.Count];
+            for (int s = 0; s < rho.Count; s++) { _h[s] = GCHandle.Alloc(rho[s], GCHandleType.Pinned); buf[s] = (float*)_h[s].AddrOfPinnedObject(); }
+            Ptrs = buf;
+        }
+        public void Dispose() { if (_h != null) foreach (var h in _h) if (h.IsAllocated) h.Free(); }
+    }
+
+    private CNative.World NativeWorld(short* mat, byte* kind, float* mass, float* energy, float* peak, int* body, int* owner, int* tidx) => new()
+    {
+        W = W.W, H = W.H, N = W.N, TileSize = W.TileSize, TilesX = W.TilesX, TilesY = W.TilesY,
+        Cell = W.Cell, Depth = W.Depth, CellVolume = W.CellVolume,
+        Mat = mat, Kind = kind, Mass = mass, Energy = energy, PeakT = peak, BodyAt = body, TileOwner = owner, TileIdx = tidx,
+    };
+
+    // ------------------------------------------------------------------ thermal
+
+    [NoDeepCopy] private float[] _ntT = Array.Empty<float>(), _ntDE = Array.Empty<float>(), _ntK = Array.Empty<float>(),
+        _ntC = Array.Empty<float>(), _ntQE = Array.Empty<float>(), _ntQS = Array.Empty<float>();
+    [NoDeepCopy] private byte[] _ntFlag = Array.Empty<byte>();
+    [NoDeepCopy] private int[] _ntCand = Array.Empty<int>();
+    [NoDeepCopy] private byte[] _ambKindBytes = Array.Empty<byte>();
+    private readonly SortedSet<int> _phaseExtra = new();
+
+    private bool UseCThermal => Cfg.CThermal && CNative.Available;
+
+    /// <summary>ThermalSubstep on the C core: conduction, gas-solid exchange and radiation in C (bit-identical to the
+    /// C# loop, see native/src/thermal.c), then PhaseChanges in C# over the cells that can change phase or exchange
+    /// vapour (the C side lists them; the others do nothing in PhaseChanges).</summary>
+    private void ThermalSubstepC(float dt)
+    {
+        int n = W.N;
+        if (_ntT.Length != n)
+        {
+            _ntT = new float[n]; _ntDE = new float[n]; _ntK = new float[n]; _ntC = new float[n]; _ntQE = new float[n]; _ntQS = new float[n];
+            _ntFlag = new byte[n]; _ntCand = new int[n];
+        }
+        EnsureNativeMats();
+        EnsureGasArrays();
+        CacheSpeciesConstants();
+        if (_ambOn && _ambKindBytes.Length != _amb.Length)
+        {
+            _ambKindBytes = new byte[_amb.Length];
+            for (int k = 0; k < _amb.Length; k++) _ambKindBytes[k] = _amb[k].Kind;
+        }
+        var prm = new CNative.ThermalParams
+        {
+            Dt = dt, GasSolidHtcArea = Cfg.GasSolidHeatTransferWm2K * (W.Cell * Depth), LiquidWallHtc = Cfg.LiquidWallHtcWm2K,
+            AmbientRadiationK = Cfg.AmbientRadiationK, WakeFloor = _ambOn && HasGravity ? Cfg.GasSleepAmbientTol : 0,
+            Threads = Math.Max(1, Workers),
+        };
+        CNative.ThermalOut o;
+        int ns = Gas.Species.Count;
+        float** rhoBuf = stackalloc float*[Math.Max(1, ns)];
+        var pin = new PinnedSpecies();
+        try
+        {
+            pin.Pin(Gas.Rho, rhoBuf);
+            fixed (short* mat = W.Mat) fixed (CellKind* kindp = W.Kind)
+            fixed (float* mass = W.Mass, energy = W.Energy, peak = W.PeakT)
+            fixed (int* body = W.BodyAt, owner = W.TileOwner, tidx = W.TileIdx)
+            fixed (float* tot = Gas.Total, mx = Gas.Mx, my = Gas.My, en = Gas.En, spcv = _spCv, spr = _spR, sph0 = _spH0)
+            fixed (bool* act = _gasActive) fixed (int* quiet = _gasQuiet)
+            fixed (byte* sees = _seesSpace, amb = _ambKindBytes)
+            fixed (float* cps = _nmCpS, cpl = _nmCpL, cv = _nmCv, melt = _nmMelt, boil = _nmBoil, lf = _nmLf, ems = _nmEms, eme = _nmEme,
+                ebs = _nmEbs, ebe = _nmEbe, cond = _nmCond, lcond = _nmLCond, pack = _nmPack, emis = _nmEmis, lv = _nmLv, molar = _nmMolar)
+            fixed (float* st = _ntT, sde = _ntDE, sk = _ntK, sc = _ntC, sqe = _ntQE, sqs = _ntQS)
+            fixed (byte* sflag = _ntFlag) fixed (int* scand = _ntCand)
+            {
+                byte* kind = (byte*)kindp;
+                var w = NativeWorld(mat, kind, mass, energy, peak, body, owner, tidx);
+                var m = new CNative.Mats
+                {
+                    Count = Mats.Count, CpSolid = cps, CpLiquid = cpl, CvGas = cv, MeltK = melt, BoilK = boil, LatentFusion = lf,
+                    EMeltStart = ems, EMeltEnd = eme, EBoilStart = ebs, EBoilEnd = ebe, Conductivity = cond, LiquidConductivity = lcond,
+                    GranularPacking = pack, Emissivity = emis,
+                };
+                var g = new CNative.Gas { Ns = ns, Rho = pin.Ptrs, Total = tot, Mx = mx, My = my, En = en, SpCv = spcv, SpR = spr, SpH0 = sph0 };
+                var s = new CNative.ThermalScratch { T = st, DE = sde, K = sk, C = sc, QE = sqe, QS = sqs, Flag = sflag, Candidates = scand };
+                if (CNative.ss_thermal_prepare(&w, &m, &g, &prm, &s, &o) != 0) throw new InvalidOperationException("ss_thermal_prepare failed");
+                if (o.Condensed == 0 && o.AnyGas == 0) return;
+                UpdateSeesSpace();
+                o.LostEnergy = LostEnergy;
+                fixed (byte* sees2 = _seesSpace)
+                {
+                    var tiles = new CNative.GasTiles { Active = (byte*)act, Quiet = quiet };
+                    if (CNative.ss_thermal_run(&w, &m, &g, &tiles, sees2, _ambOn ? amb : null, lv, molar, &prm, &s, &o) != 0)
+                        throw new InvalidOperationException("ss_thermal_run failed");
+                }
+            }
+        }
+        finally { pin.Dispose(); }
+        LostEnergy = o.LostEnergy;
+        CThermalSteps++;
+        PhaseChangesC(o.NCandidates);
+    }
+
+    /// <summary>PhaseChanges over the C kernel's candidate cells, in index order, with the same body as the C# loop.
+    /// A cell emptied by evaporation opens a face for its east and south neighbours (visited later in the C# loop),
+    /// so those join the walk if they were condensed at the start.</summary>
+    private void PhaseChangesC(int nc)
+    {
+        bool anyLiquid = false;
+        var extra = _phaseExtra;
+        extra.Clear();
+        var cand = _ntCand;
+        int k = 0;
+        while (true)
+        {
+            int nextC = k < nc ? cand[k] : int.MaxValue;
+            int nextE = extra.Count > 0 ? extra.Min : int.MaxValue;
+            if (nextC == int.MaxValue && nextE == int.MaxValue) break;
+            int i;
+            if (nextE < nextC) { i = nextE; extra.Remove(i); }
+            else { i = nextC; k++; if (nextE == nextC) extra.Remove(nextE); }
+            if (W.Mass[i] <= 0) continue;
+            var md = Mats[W.Mat[i]];
+            float e = W.Energy[i] / W.Mass[i];
+            float lf = md.LiquidFraction(e);
+            if (W.Kind[i] == CellKind.Solid && lf >= 0.5f) Melt(i);
+            else if (W.Kind[i] == CellKind.Liquid && lf < 0.5f) Freeze(i);
+            if (W.Mass[i] > 0 && W.Kind[i] == CellKind.Liquid && md.LatentVapour > 0) anyLiquid = true;
+            SurfaceExchange(i);
+            if (W.Mass[i] <= 0)
+            {
+                int x = i % W.W;
+                if (x + 1 < W.W && (_ntFlag[i + 1] & 1) != 0) extra.Add(i + 1);
+                if (i + W.W < W.N && (_ntFlag[i + W.W] & 1) != 0) extra.Add(i + W.W);
+            }
+        }
+        if (!anyLiquid) return;
+        // BulkBoil reads only the liquid cells of the condensed list (both of its loops skip the others).
+        _condensed.Clear();
+        for (int i = 0; i < W.N; i++)
+            if ((_ntFlag[i] & 1) != 0 && W.Kind[i] == CellKind.Liquid && W.Mass[i] > 0) _condensed.Add(i);
+        BulkBoil();
+    }
+}

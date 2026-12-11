@@ -1,0 +1,124 @@
+/*
+ * sandsim_c: C core of the SandSim v2 solver (claude-v2-c).
+ *
+ * Stable C ABI. Every entry point takes plain pointers to the caller's arrays (the C# side pins its arrays for the
+ * call; the arrays are never kept after a call returns) and plain-value parameter structs. No global mutable state:
+ * two simulations may call in from two threads at once. All structs are #pragma pack-free, naturally aligned, and
+ * mirrored field for field in src/SandSim.Core/Native/CNative.cs; bump SS_ABI_VERSION when one changes.
+ *
+ * Arithmetic: compiled with -O3 -march=native but WITHOUT -ffast-math and with -ffp-contract=off, and every
+ * expression is written in the C# evaluation order, so a kernel gives the same floats as the C# code it replaces
+ * (tests compare them bit for bit; see README "Determinism").
+ */
+#ifndef SANDSIM_C_H
+#define SANDSIM_C_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define SS_ABI_VERSION 3
+
+#if defined(_WIN32)
+#define SS_API __declspec(dllexport)
+#else
+#define SS_API __attribute__((visibility("default")))
+#endif
+
+/* Cell kinds and flags (World.cs). */
+enum { SS_EMPTY = 0, SS_SOLID = 1, SS_GRANULAR = 2, SS_LIQUID = 3 };
+enum { SS_AMB_VACUUM = 0, SS_AMB_GAS = 1, SS_AMB_WALL = 2 };
+
+/* Per-material numbers the kernels need, one array per field, indexed by material id (MaterialTable). The derived
+ * energies are computed by the C# property getters and passed in, so they are the same floats. */
+typedef struct ss_mats {
+    int32_t count;
+    const float *cp_solid, *cp_liquid, *cv_gas, *melt_k, *boil_k, *latent_fusion;
+    const float *e_melt_start, *e_melt_end, *e_boil_start, *e_boil_end;
+    const float *conductivity, *liquid_conductivity, *granular_packing, *emissivity;
+} ss_mats;
+
+/* Gas field (GasField.cs): per-species mass per cell, totals, momentum, energy. */
+typedef struct ss_gas {
+    int32_t ns;                 /* species slots in use */
+    float *const *rho;          /* [ns][n] */
+    float *total, *mx, *my, *en;
+    const float *sp_cv, *sp_r, *sp_h0; /* per species slot */
+} ss_gas;
+
+/* Base grid (World.cs). */
+typedef struct ss_world {
+    int32_t w, h, n, tile_size, tiles_x, tiles_y;
+    float cell, depth, cell_volume;
+    const int16_t *mat;
+    uint8_t *kind;
+    float *mass, *energy, *peak_t;
+    const int32_t *body_at;
+    const int32_t *tile_owner;  /* per tile */
+    const int32_t *tile_idx;    /* per cell */
+} ss_world;
+
+/* Gas tile sleep state the kernels may wake (Simulation.GasFlow.cs GasWakeCell). */
+typedef struct ss_gas_tiles {
+    uint8_t *active;            /* bool per tile */
+    int32_t *quiet;             /* per tile */
+} ss_gas_tiles;
+
+/* ------------------------------------------------------------------------------------------------ thermal */
+
+typedef struct ss_thermal_params {
+    float dt;                       /* thermal interval (s) */
+    float gas_solid_htc_area;       /* GasSolidHeatTransferWm2K * cell * depth */
+    float liquid_wall_htc;          /* LiquidWallHtcWm2K */
+    float ambient_radiation_k;
+    float wake_floor;               /* GasSleepAmbientTol in ambient scenes under gravity, else 0 */
+    int32_t threads;                /* 0 or 1: serial */
+} ss_thermal_params;
+
+typedef struct ss_thermal_out {
+    double lost_energy;             /* in/out of ss_thermal_run: the LostEnergy ledger, radiation added */
+    int32_t condensed;              /* condensed free cells at the start */
+    int32_t any_gas;                /* some cell holds gas */
+    int32_t sub;                    /* conduction sub-steps taken */
+    int32_t n_candidates;           /* cells written to candidates (ascending) */
+} ss_thermal_out;
+
+/* Scratch owned by the caller, sized for the grid (n cells); kept between calls (the C# _tmpT role). */
+typedef struct ss_thermal_scratch {
+    float *t, *de, *k, *c, *qe, *qs; /* n floats each */
+    uint8_t *flag;                   /* n bytes */
+    int32_t *candidates;             /* n ints */
+} ss_thermal_scratch;
+
+/*
+ * One thermal interval (Simulation.Thermal.cs ThermalSubstep) in two calls:
+ *  ss_thermal_prepare: which cells are condensed and free, their temperatures, conductivities and capacities; counts
+ *                      condensed cells and whether any gas exists (the caller returns early when both are zero, and
+ *                      refreshes its sees-space cache otherwise, as ThermalSubstep does).
+ *  ss_thermal_run:     conduction, gas-solid exchange and radiation, sub-cycled; then the list of cells PhaseChanges
+ *                      must visit (ascending): every condensed cell that can melt, freeze, boil, or exchange vapour
+ *                      with an open free neighbour. sees_space: per cell, bit f = face f (E,S,W,N) sees open space;
+ *                      amb_kind: 2(W+H) ghost kinds (AmbIndex order) or NULL without the ambient boundary.
+ * Return 0, or -1 on bad arguments.
+ */
+SS_API int ss_thermal_prepare(const ss_world *w, const ss_mats *m, const ss_gas *g, const ss_thermal_params *p,
+                              ss_thermal_scratch *s, ss_thermal_out *out);
+SS_API int ss_thermal_run(const ss_world *w, const ss_mats *m, ss_gas *g, ss_gas_tiles *tiles,
+                          const uint8_t *sees_space, const uint8_t *amb_kind,
+                          const float *latent_vapour, const float *molar_mass,
+                          const ss_thermal_params *p, ss_thermal_scratch *s, ss_thermal_out *out);
+
+/* ------------------------------------------------------------------------------------------------ misc */
+
+SS_API int ss_abi_version(void);
+/* Short build description (compiler, flags, OpenMP), static string. */
+SS_API const char *ss_build_info(void);
+/* Threads OpenMP would use (1 without OpenMP). */
+SS_API int ss_max_threads(void);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

@@ -1,0 +1,131 @@
+using System;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+
+namespace SandSim.Core.Native;
+
+/// <summary>
+/// P/Invoke surface of the C core (native/include/sandsim_c.h, libsandsim_c.so). Structs mirror the C ones field for
+/// field (sequential, natural alignment). The library is looked up next to this assembly first (the plugin and the
+/// test output copy it there), then SANDSIM_C_LIB (a full path), then the normal search path.
+/// </summary>
+public static unsafe class CNative
+{
+    public const int AbiVersion = 3;
+    private const string Lib = "sandsim_c";
+
+    static CNative()
+    {
+        try { NativeLibrary.SetDllImportResolver(typeof(CNative).Assembly, Resolve); }
+        catch (InvalidOperationException) { /* a resolver is already set for this assembly */ }
+    }
+
+    private static IntPtr Resolve(string name, Assembly asm, DllImportSearchPath? path)
+    {
+        if (name != Lib) return IntPtr.Zero;
+        var env = Environment.GetEnvironmentVariable("SANDSIM_C_LIB");
+        if (!string.IsNullOrEmpty(env) && NativeLibrary.TryLoad(env, out var h0)) return h0;
+        string dir = Path.GetDirectoryName(asm.Location) ?? ".";
+        foreach (var f in new[] { "libsandsim_c.so", "sandsim_c.dll", "libsandsim_c.dylib" })
+        {
+            string p = Path.Combine(dir, f);
+            if (File.Exists(p) && NativeLibrary.TryLoad(p, out var h)) return h;
+        }
+        return NativeLibrary.TryLoad(name, asm, path, out var h2) ? h2 : IntPtr.Zero;
+    }
+
+    private static int _available = -1;
+    private static string _why = "";
+
+    /// <summary>True when the C core loaded and has the ABI this code was written against.</summary>
+    public static bool Available
+    {
+        get
+        {
+            if (_available < 0)
+            {
+                try
+                {
+                    int v = ss_abi_version();
+                    _available = v == AbiVersion ? 1 : 0;
+                    if (_available == 0) _why = $"libsandsim_c ABI {v}, expected {AbiVersion}";
+                }
+                catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+                {
+                    _available = 0; _why = e.Message;
+                }
+                if (_available == 0) Console.Error.WriteLine("sandsim_c: C core not available, using the C# kernels (" + _why + ")");
+            }
+            return _available == 1;
+        }
+    }
+
+    public static string Why => _why;
+    public static string BuildInfo => Available ? Marshal.PtrToStringAnsi(ss_build_info()) ?? "" : "unavailable: " + _why;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct World
+    {
+        public int W, H, N, TileSize, TilesX, TilesY;
+        public float Cell, Depth, CellVolume;
+        public short* Mat;
+        public byte* Kind;
+        public float* Mass, Energy, PeakT;
+        public int* BodyAt, TileOwner, TileIdx;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Mats
+    {
+        public int Count;
+        public float* CpSolid, CpLiquid, CvGas, MeltK, BoilK, LatentFusion;
+        public float* EMeltStart, EMeltEnd, EBoilStart, EBoilEnd;
+        public float* Conductivity, LiquidConductivity, GranularPacking, Emissivity;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Gas
+    {
+        public int Ns;
+        public float** Rho;
+        public float* Total, Mx, My, En;
+        public float* SpCv, SpR, SpH0;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct GasTiles
+    {
+        public byte* Active;
+        public int* Quiet;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ThermalParams
+    {
+        public float Dt, GasSolidHtcArea, LiquidWallHtc, AmbientRadiationK, WakeFloor;
+        public int Threads;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ThermalOut
+    {
+        public double LostEnergy;
+        public int Condensed, AnyGas, Sub, NCandidates;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ThermalScratch
+    {
+        public float* T, DE, K, C, QE, QS;
+        public byte* Flag;
+        public int* Candidates;
+    }
+
+    [DllImport(Lib)] public static extern int ss_abi_version();
+    [DllImport(Lib)] public static extern IntPtr ss_build_info();
+    [DllImport(Lib)] public static extern int ss_max_threads();
+    [DllImport(Lib)] public static extern int ss_thermal_prepare(World* w, Mats* m, Gas* g, ThermalParams* p, ThermalScratch* s, ThermalOut* o);
+    [DllImport(Lib)] public static extern int ss_thermal_run(World* w, Mats* m, Gas* g, GasTiles* t, byte* seesSpace, byte* ambKind,
+        float* latentVapour, float* molarMass, ThermalParams* p, ThermalScratch* s, ThermalOut* o);
+}

@@ -20,6 +20,13 @@ public sealed class SimConfig
         return this;
     }
 
+    // ---- claude-v2-c: C core kernels (libsandsim_c). Each is on by default and falls back to the C# code when the
+    // library is missing; SANDSIM_CFG="CThermal=False" etc. runs the C# kernel instead (comparison runs, tests).
+    /// <summary>Thermal conduction / gas exchange / radiation in C (bit-identical to the C# loop).</summary>
+    public bool CThermal { get; set; } = true;
+    /// <summary>Loose granular / liquid motion: the per-step scan and sort in C (same order and results).</summary>
+    public bool CLoose { get; set; } = true;
+
     public float SlabDepthM { get; set; } = 0.01f;
     public int TileCells { get; set; } = 4;
     public int MaxRung { get; set; } = 4;

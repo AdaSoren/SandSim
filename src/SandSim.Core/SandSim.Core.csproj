@@ -17,4 +17,19 @@
     <Content Include="Data\*.json" CopyToOutputDirectory="PreserveNewest" LinkBase="Data" />
     <EmbeddedResource Include="Data\*.json" LogicalName="SandSim.Core.Data.%(Filename)%(Extension)" />
   </ItemGroup>
+
+  <!-- claude-v2-c: the C core (native/, CMake, always Release: -O3 -march=native) is built with this project and
+       libsandsim_c.so is copied next to SandSim.Core.dll (and on to every project that references it).
+       -p:SandSimNative=false skips it (the C# kernels then run). -->
+  <PropertyGroup>
+    <SandSimNativeSrc>$(MSBuildThisFileDirectory)../../native/</SandSimNativeSrc>
+    <SandSimNativeBuild>$(MSBuildThisFileDirectory)../../native/build/</SandSimNativeBuild>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(SandSimNative)' != 'false'">
+    <None Include="$(SandSimNativeBuild)libsandsim_c.so" Link="libsandsim_c.so" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="SandSimNativeBuild" BeforeTargets="BeforeBuild" Condition="'$(SandSimNative)' != 'false'">
+    <Exec Command="cmake -S &quot;$(SandSimNativeSrc)&quot; -B &quot;$(SandSimNativeBuild)&quot; -DCMAKE_BUILD_TYPE=Release" StandardOutputImportance="low" />
+    <Exec Command="cmake --build &quot;$(SandSimNativeBuild)&quot; -j 8" StandardOutputImportance="low" />
+  </Target>
 </Project>

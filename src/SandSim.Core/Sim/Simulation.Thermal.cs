@@ -69,6 +69,7 @@ public sealed partial class Simulation
 
     private void ThermalSubstep(float dt)
     {
+        if (UseCThermal) { ThermalSubstepC(dt); return; } // C core (Simulation.Native.cs), same results
         int n = W.N;
         if (_tmpT.Length != n) { _tmpT = new float[n]; _dE = new float[n]; }
         _condensed.Clear();
