@@ -128,6 +128,10 @@ struct ss_cgrid {
     int32_t ncell, nrow;
 };
 
+#include <time.h>
+static int64_t cg_stats[12];
+SS_INLINE int64_t cg_cpu_ns(void) { struct timespec t; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec; }
+SS_INLINE int64_t cg_wall_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec; }
 ss_cgrid *ss_cgrid_new(void) { return (ss_cgrid *)calloc(1, sizeof(ss_cgrid)); }
 
 static void cg_release(ss_cgrid *g)
@@ -167,6 +171,13 @@ static int cg_reserve(ss_cgrid *g, int n)
 /* Math.Clamp(Math.ILogB((double)v), 0, NClasses - 1) with the .NET special values (NaN and +inf: int.MaxValue, 0: int.MinValue). */
 SS_INLINE int cg_class(float v)
 {
+    uint32_t bits;
+    memcpy(&bits, &v, sizeof bits);
+    int ef = (int)((bits >> 23) & 0xff);
+    if (ef != 0 && ef != 255) { /* normal float: ilogb is the unbiased exponent */
+        ef -= 127;
+        return ef < 0 ? 0 : ef > CG_NCLASSES - 1 ? CG_NCLASSES - 1 : ef;
+    }
     double d = (double)v;
     int e;
     if (d != d || isinf(d)) e = INT_MAX;
@@ -206,6 +217,7 @@ int ss_cgrid_build(ss_cgrid *g, const ss_cgrid_in *in, const int32_t *dyn, int32
     if (!g || !in || (!dyn && nd > 0)) return -1;
     g->in = *in;
     g->ncell = g->nrow = 0;
+    int64_t tb0 = cg_wall_ns();
     for (int k = 0; k < CG_NCLASSES; k++) { g->class_h[k] = 0; g->class_v[k] = 0; g->class_count[k] = 0; g->class_row0[k] = g->class_row1[k] = 0; }
     if (nd == 0) return 0;
     const float *x = in->x, *y = in->y, *vx = in->vx, *vy = in->vy, *s = in->s;
@@ -234,6 +246,8 @@ int ss_cgrid_build(ss_cgrid *g, const ss_cgrid_in *in, const int32_t *dyn, int32
         g->class_count[k]++;
         if (!(f & SS_PF_PINNED)) g->class_v[k] = cs_maxf(g->class_v[k], fabsf(vx[i]) + fabsf(vy[i]));
     }
+    int64_t tb1 = cg_wall_ns();
+    __atomic_fetch_add(&cg_stats[8], tb1 - tb0, __ATOMIC_RELAXED);
     if (nc == 0) return 0;
     int64_t mnx[CG_NCLASSES], mny[CG_NCLASSES], mxx[CG_NCLASSES], mxy[CG_NCLASSES];
     for (int k = 0; k < CG_NCLASSES; k++) { mnx[k] = mny[k] = INT64_MAX; mxx[k] = mxy[k] = INT64_MIN; }
@@ -252,9 +266,17 @@ int ss_cgrid_build(ss_cgrid *g, const ss_cgrid_in *in, const int32_t *dyn, int32
         if (g->class_count[k] > 0 && (mxx[k] - mnx[k] >= LIM || mxy[k] - mny[k] >= LIM)) return -2;
     /* Keys in descending candidate order: the stable radix sort then keeps descending indices inside a cell. */
     uint64_t kor = 0, kand = ~(uint64_t)0;
+    /* Compact keys (class, row, column): as few radix passes as the spans need. */
+    uint64_t sx = 0, sy = 0;
+    for (int k = 0; k < CG_NCLASSES; k++)
+        if (g->class_count[k] > 0) {
+            if ((uint64_t)(mxx[k] - mnx[k]) > sx) sx = (uint64_t)(mxx[k] - mnx[k]);
+            if ((uint64_t)(mxy[k] - mny[k]) > sy) sy = (uint64_t)(mxy[k] - mny[k]);
+        }
+    int bx = sx ? 64 - __builtin_clzll(sx) : 0, by = sy ? 64 - __builtin_clzll(sy) : 0;
     for (int q = 0; q < nc; q++) {
         int src = nc - 1 - q, k = g->cls[src];
-        uint64_t key = ((uint64_t)k << 54) | ((uint64_t)(g->cy[src] - mny[k]) << 27) | (uint64_t)(g->cx[src] - mnx[k]);
+        uint64_t key = ((uint64_t)k << (bx + by)) | ((uint64_t)(g->cy[src] - mny[k]) << bx) | (uint64_t)(g->cx[src] - mnx[k]);
         g->key[q] = key; g->ord[q] = src;
         kor |= key; kand &= key;
     }
@@ -275,6 +297,8 @@ int ss_cgrid_build(ss_cgrid *g, const ss_cgrid_in *in, const int32_t *dyn, int32
         uint64_t *tk = ka; ka = kb; kb = tk;
         int32_t *to = oa; oa = ob; ob = to;
     }
+    int64_t tb2 = cg_wall_ns();
+    __atomic_fetch_add(&cg_stats[9], tb2 - tb1, __ATOMIC_RELAXED);
     /* Members, cells, rows, class row ranges. */
     int ncell = 0, nrow = 0, lastk = -1;
     int64_t lastx = 0, lasty = 0;
@@ -341,6 +365,7 @@ int ss_cgrid_build(ss_cgrid *g, const ss_cgrid_in *in, const int32_t *dyn, int32
         g->class_box[k] = g->rbox[g->class_row0[k]];
         for (int r = g->class_row0[k] + 1; r < g->class_row1[k]; r++) cg_box_merge(&g->class_box[k], &g->rbox[r]);
     }
+    __atomic_fetch_add(&cg_stats[10], cg_wall_ns() - tb2, __ATOMIC_RELAXED);
     return nc;
 }
 
@@ -369,11 +394,7 @@ SS_INLINE int cg_bonded(const ss_cgrid_in *c, int i, int j)
     return 0;
 }
 
-#include <time.h>
-static int64_t cg_stats[8];
-SS_INLINE int64_t cg_cpu_ns(void) { struct timespec t; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec; }
-SS_INLINE int64_t cg_wall_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec; }
-void ss_cgrid_stats(int64_t *out) { for (int k = 0; k < 8; k++) out[k] = __atomic_load_n(&cg_stats[k], __ATOMIC_RELAXED); }
+void ss_cgrid_stats(int64_t *out) { for (int k = 0; k < 12; k++) out[k] = __atomic_load_n(&cg_stats[k], __ATOMIC_RELAXED); }
 
 int ss_cgrid_search(const ss_cgrid *g, const int32_t *dyn, int32_t n, int32_t *oi, int32_t *oj, int32_t cap)
 {

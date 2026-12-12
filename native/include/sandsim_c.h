@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SS_ABI_VERSION 11
+#define SS_ABI_VERSION 12
 
 #if defined(_WIN32)
 #define SS_API __declspec(dllexport)
@@ -298,7 +298,7 @@ SS_API int ss_cgrid_search(const ss_cgrid *g, const int32_t *dyn, int32_t n, int
 
 /* ------------------------------------------------------------------------------------------------ event solver */
 
-enum { SS_PF_LIQUID = 2, SS_PF_ASLEEP = 64 };
+enum { SS_PF_LIQUID = 2, SS_PF_FROM_ANCHORED = 8, SS_PF_VAPOUR = 32, SS_PF_ASLEEP = 64 };
 
 /* TryRelease in C#: called by the C solve when a pinned end is asleep or its hold (HoldCapacity, computed in C) is
  * exceeded; it runs the C# TryRelease (wake, release, newly-free lists) on the calling thread. Returns 1 if released. */
@@ -331,6 +331,7 @@ typedef struct ss_esolve {
     const int32_t *tile_owner;
     const uint8_t *pin_snap;                /* strips: pinned flags at the partition */
     float cf, settle_speed, h;
+    float wake_speed, liquid_wake_speed;    /* TryRelease's test for asleep ends */
     ss_release_fn release;
 } ss_esolve;
 
@@ -339,10 +340,30 @@ typedef struct ss_eledger { double px, py, l; float fpx, fpy, fl; int32_t strip;
 
 /* SolveBond over bonds[0..nb) then SolveContact over the pairs pairs[0..np) (indices into pair_i/pair_j; NULL: 0..np).
  * strip != 0: in a parallel strip (pin snapshot, float ledger). */
+/* Diagnostics: bonds, contacts, TryRelease, HoldCapacity, callbacks, cpu ns, wall ns (process totals). */
+SS_API void ss_solve_stats(int64_t *out);
 SS_API int ss_solve_pass(const ss_esolve *c, const int32_t *bonds, int32_t nb, const int32_t *pairs, int32_t np,
                          int32_t first_iter, ss_eledger *led);
 /* PrepareBond for bonds[0..nb), in parallel when threads > 1 (each bond writes only its own slots). */
 SS_API int ss_prepare_bonds(const ss_esolve *c, const int32_t *bonds, int32_t nb, int32_t threads);
+/* PartitionConstraints: strips over the dynamic particles (StripOf, edges at the quantiles), the pin snapshot
+ * (count bytes), and the bonds and pairs by strip, in their order: bond_out[bond_off[s]..bond_off[s+1]) for strips
+ * s = 0..7, then the edge bonds up to bond_off[9]; the same for the pair indices. Returns 1 when strips are on, 0
+ * when not (then nothing else is written). edges: 9 floats. */
+SS_API int ss_partition(const ss_esolve *c, const int32_t *dyn, int32_t nd, const int32_t *bonds, int32_t nb, int32_t np,
+                        int32_t min_particles, float *edges, int32_t *along_x, uint8_t *pin_snap, int32_t *bond_out,
+                        int32_t *bond_off, int32_t *pair_out, int32_t *pair_off);
+/* The dynamic list (alive, not pinned, in index order) and CollectActiveBonds (stamps: generation gen; Acc = 0 for
+ * each listed bond). Returns 0; counts in *nd, *nb. */
+SS_API int ss_collect_dyn(const ss_esolve *c, int32_t *dyn, int32_t *nd, int32_t *bonds, int32_t *nb, int32_t *stamp,
+                          int32_t gen);
+/* PostSubstep's particle loop, scanned in order from dyn[start]: the steps without side effects outside the particle
+ * (PeakT, Vapour/Liquid clears of PhaseChange, GrowRegionNear with nothing to pull in) are done here; returns the
+ * position of the first particle that needs the C# body (leaves the grid, boils, melts, pulls a tile in), or nd.
+ * The C# body is idempotent over what was done here for that particle. */
+SS_API int ss_post_scan(const ss_esolve *c, float *peak_t, const int32_t *ev, const uint8_t *kind, const int32_t *body_at,
+                        const int32_t *dyn, int32_t start, int32_t nd, float x0, float y0, float x1, float y1,
+                        float liquid_grow_speed);
 /* PostSubstep's bond test: the failing bonds of bonds[0..nb), in order, into out; returns the count. */
 SS_API int ss_bond_failures(const ss_esolve *c, const int32_t *bonds, int32_t nb, int32_t *out);
 

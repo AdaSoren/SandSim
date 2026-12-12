@@ -47,7 +47,8 @@ internal static class SimProf
         for (int k = 0; k < T.Length; k++)
             if (T[k] != 0 || N[k] != 0) sb.Append($"\n  {(k < Names.Length ? Names[k] : k.ToString()),-20} {T[k] * 1000.0 / Stopwatch.Frequency,10:F0} {N[k],10}");
         if (SandSim.Core.Native.CNative.Available)
-            unsafe { long* st = stackalloc long[8]; SandSim.Core.Native.CNative.ss_cgrid_stats(st); sb.Append($"\n  cgrid stats: classes {st[0]} rows {st[1]} cells {st[2]} members {st[3]} dist-pass {st[4]} particles {st[5]} cpu {st[6] / 1e9:F2} s wall {st[7] / 1e9:F2} s"); }
+            unsafe { long* st = stackalloc long[12]; SandSim.Core.Native.CNative.ss_cgrid_stats(st); sb.Append($"\n  cgrid stats: classes {st[0]} rows {st[1]} cells {st[2]} members {st[3]} dist-pass {st[4]} particles {st[5]} cpu {st[6] / 1e9:F2} s wall {st[7] / 1e9:F2} s; build: candidates {st[8] / 1e9:F2} s sort {st[9] / 1e9:F2} s grid {st[10] / 1e9:F2} s");
+                SandSim.Core.Native.CNative.ss_solve_stats(st); sb.Append($"\n  solve stats: bonds {st[0]} contacts {st[1]} tryRelease {st[2]} holdCap {st[3]} callbacks {st[4]} cpu {st[5] / 1e9:F2} s wall {st[6] / 1e9:F2} s"); }
         System.Console.Error.WriteLine(sb.ToString());
     }
 }

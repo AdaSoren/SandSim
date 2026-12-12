@@ -521,9 +521,13 @@ public sealed partial class Simulation
         BuildParticleOccupancy(); // current, so nothing that reads it depends on the caller's outer step
         Prof(4, ref q0);
         // Dynamic particles and the bonds that touch them.
-        _dyn.Clear();
-        for (int i = 0; i < P.Count; i++) if ((P.Flags[i] & (PFlags.Dead | PFlags.Pinned)) == 0) _dyn.Add(i);
-        CollectActiveBonds();
+        if (UseCSolve) CollectDynC(); // C core (Simulation.NativeSolve.cs)
+        else
+        {
+            _dyn.Clear();
+            for (int i = 0; i < P.Count; i++) if ((P.Flags[i] & (PFlags.Dead | PFlags.Pinned)) == 0) _dyn.Add(i);
+            CollectActiveBonds();
+        }
         if (_heldTouch.Length < P.Count) Array.Resize(ref _heldTouch, Math.Max(P.Count, 2 * _heldTouch.Length));
         Prof(5, ref q0);
         // External field.
@@ -1446,6 +1450,7 @@ public sealed partial class Simulation
         }
         var x0 = W.OX; var y0 = W.OY;
         float x1 = x0 + W.WM, y1 = y0 + W.HM;
+        if (UseCSolve) { PostParticlesC(x0, y0, x1, y1); return; } // C core (Simulation.NativeSolve.cs)
         foreach (int i in _dyn)
         {
             if ((P.Flags[i] & PFlags.Dead) != 0) continue;

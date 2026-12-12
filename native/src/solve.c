@@ -7,6 +7,13 @@
 #include <stddef.h>
 #include "common.h"
 
+#include <time.h>
+/* Diagnostics (process totals): bonds, contacts, try_release, hold_capacity, callbacks, solve cpu ns, solve wall ns. */
+static int64_t es_stats[8];
+static __thread int64_t es_tl[5];
+void ss_solve_stats(int64_t *out) { for (int k = 0; k < 8; k++) out[k] = __atomic_load_n(&es_stats[k], __ATOMIC_RELAXED); }
+static int64_t es_ns(clockid_t id) { struct timespec t; clock_gettime(id, &t); return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec; }
+
 static const int DX8[8] = {1, 1, 0, -1, -1, -1, 0, 1};
 static const int DY8[8] = {0, 1, 1, 1, 0, -1, -1, -1};
 
@@ -32,6 +39,7 @@ SS_INLINE float strength_scale(const ss_esolve *c, int id, float t)
 /* Simulation.HoldCapacity */
 static float hold_capacity(const ss_esolve *c, int i, int strip)
 {
+    es_tl[3]++;
     int mi = c->mat[i];
     float scale = strength_scale(c, mi, mat_temperature_from_e(c->mats, mi, c->e[i] / c->m[i])) * c->bond_scale[i];
     float cap = 0;
@@ -69,10 +77,17 @@ static float hold_capacity(const ss_esolve *c, int i, int strip)
 /* TryRelease: answered here when the hold suffices, else by the C# code. */
 SS_INLINE int try_release(const ss_esolve *c, int i, float jx, float jy, int strip)
 {
-    if (c->flags[i] & SS_PF_ASLEEP) return c->release(i, jx, jy) != 0;
+    es_tl[2]++;
     float ax = c->absx[i] + jx, ay = c->absy[i] + jy;
     float need = sqrtf(ax * ax + ay * ay);
+    if (c->flags[i] & SS_PF_ASLEEP) {
+        float wake = (c->flags[i] & SS_PF_LIQUID) ? c->liquid_wake_speed : c->wake_speed;
+        if (need <= wake * c->m[i]) return 0; /* too weak to move it: the frame takes it */
+        /* Loose matter wakes whole (C#); structure that came to rest answers like structure (below). */
+        if ((c->flags[i] & SS_PF_FROM_ANCHORED) == 0) { es_tl[4]++; return c->release(i, jx, jy) != 0; }
+    }
     if (need <= hold_capacity(c, i, strip) * c->h) return 0;
+    es_tl[4]++;
     return c->release(i, jx, jy) != 0;
 }
 
@@ -179,11 +194,17 @@ int ss_solve_pass(const ss_esolve *c, const int32_t *bonds, int32_t nb, const in
 {
     if (!c || !led || (!bonds && nb > 0) || !c->release) return -1;
     (void)first_iter;
+    int64_t cpu0 = es_ns(CLOCK_THREAD_CPUTIME_ID), wall0 = es_ns(CLOCK_MONOTONIC);
+    for (int k = 0; k < 5; k++) es_tl[k] = 0;
     for (int n = 0; n < nb; n++) solve_bond(c, led, bonds[n]);
     if (pairs)
         for (int n = 0; n < np; n++) { int p = pairs[n]; solve_contact(c, led, c->pair_i[p], c->pair_j[p]); }
     else
         for (int p = 0; p < np; p++) solve_contact(c, led, c->pair_i[p], c->pair_j[p]);
+    es_tl[0] = nb; es_tl[1] = np;
+    for (int k = 0; k < 5; k++) __atomic_fetch_add(&es_stats[k], es_tl[k], __ATOMIC_RELAXED);
+    __atomic_fetch_add(&es_stats[5], es_ns(CLOCK_THREAD_CPUTIME_ID) - cpu0, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&es_stats[6], es_ns(CLOCK_MONOTONIC) - wall0, __ATOMIC_RELAXED);
     return 0;
 }
 
@@ -241,4 +262,175 @@ int ss_bond_failures(const ss_esolve *c, const int32_t *bonds, int32_t nb, int32
         if (fail) out[cnt++] = k;
     }
     return cnt;
+}
+
+/* ------------------------------------------------------------------ PartitionConstraints, dynamic list */
+
+#define SS_NSTRIPS 8
+
+SS_INLINE int strip_of(const ss_esolve *c, const float *edges, int along_x, int i)
+{
+    float v = along_x ? c->x[i] : c->y[i];
+    if (!(v >= edges[0]) || v >= edges[SS_NSTRIPS]) return -1;
+    int s = 0;
+    while (s < SS_NSTRIPS - 1 && v >= edges[s + 1]) s++;
+    return s;
+}
+
+/* (int)f in C# (.NET 9+: saturating, NaN -> 0) */
+SS_INLINE int cs_f2i(float f)
+{
+    if (f != f) return 0;
+    if (f >= 2147483648.0f) return INT32_MAX;
+    if (f <= -2147483648.0f) return INT32_MIN;
+    return (int)f;
+}
+
+int ss_partition(const ss_esolve *c, const int32_t *dyn, int32_t nd, const int32_t *bonds, int32_t nb, int32_t np,
+                 int32_t min_particles, float *edges, int32_t *along_x, uint8_t *pin_snap, int32_t *bond_out,
+                 int32_t *bond_off, int32_t *pair_out, int32_t *pair_off)
+{
+    if (!c || !edges || !along_x) return -1;
+    if (min_particles <= 0 || nd < min_particles) return 0;
+    float minX = 3.40282347e+38f, maxX = -3.40282347e+38f, minY = 3.40282347e+38f, maxY = -3.40282347e+38f;
+    for (int q = 0; q < nd; q++) {
+        int i = dyn[q];
+        minX = cs_minf(minX, c->x[i]); maxX = cs_maxf(maxX, c->x[i]);
+        minY = cs_minf(minY, c->y[i]); maxY = cs_maxf(maxY, c->y[i]);
+    }
+    int ax = maxX - minX >= maxY - minY;
+    float a0 = ax ? minX : minY, ext = ax ? maxX - minX : maxY - minY;
+    if (!(ext > 0)) return 0;
+    enum { NB = 512 };
+    int32_t hist[NB];
+    for (int b = 0; b < NB; b++) hist[b] = 0;
+    float inv = NB / ext;
+    for (int q = 0; q < nd; q++) {
+        int i = dyn[q];
+        float v = ax ? c->x[i] : c->y[i];
+        int b = cs_f2i((v - a0) * inv);
+        hist[b < NB - 1 ? b : NB - 1]++;
+    }
+    edges[0] = a0 - 1e-3f * c->cell;
+    int acc = 0, sIdx = 1, n = nd;
+    for (int b = 0; b < NB && sIdx < SS_NSTRIPS; b++) {
+        acc += hist[b];
+        while (sIdx < SS_NSTRIPS && acc >= (int64_t)n * sIdx / SS_NSTRIPS) edges[sIdx++] = a0 + (b + 1) / inv;
+    }
+    while (sIdx < SS_NSTRIPS) edges[sIdx++] = a0 + ext;
+    edges[SS_NSTRIPS] = a0 + ext + 1e-3f * c->cell;
+    *along_x = ax;
+    for (int i = 0; i < c->count; i++) pin_snap[i] = (c->flags[i] & SS_PF_PINNED) != 0;
+    /* counting sort by strip (8 = edge), stable */
+    int32_t cnt[SS_NSTRIPS + 1];
+    for (int s = 0; s <= SS_NSTRIPS; s++) cnt[s] = 0;
+    for (int m = 0; m < nb; m++) {
+        int k = bonds[m];
+        int sa = strip_of(c, edges, ax, c->b_a[k]);
+        int st = sa >= 0 && sa == strip_of(c, edges, ax, c->b_b[k]) ? sa : SS_NSTRIPS;
+        cnt[st]++;
+    }
+    bond_off[0] = 0;
+    for (int s = 0; s <= SS_NSTRIPS; s++) bond_off[s + 1] = bond_off[s] + cnt[s];
+    for (int s = 0; s <= SS_NSTRIPS; s++) cnt[s] = bond_off[s];
+    for (int m = 0; m < nb; m++) {
+        int k = bonds[m];
+        int sa = strip_of(c, edges, ax, c->b_a[k]);
+        int st = sa >= 0 && sa == strip_of(c, edges, ax, c->b_b[k]) ? sa : SS_NSTRIPS;
+        bond_out[cnt[st]++] = k;
+    }
+    for (int s = 0; s <= SS_NSTRIPS; s++) cnt[s] = 0;
+    for (int p = 0; p < np; p++) {
+        int sa = strip_of(c, edges, ax, c->pair_i[p]);
+        int st = sa >= 0 && sa == strip_of(c, edges, ax, c->pair_j[p]) ? sa : SS_NSTRIPS;
+        cnt[st]++;
+    }
+    pair_off[0] = 0;
+    for (int s = 0; s <= SS_NSTRIPS; s++) pair_off[s + 1] = pair_off[s] + cnt[s];
+    for (int s = 0; s <= SS_NSTRIPS; s++) cnt[s] = pair_off[s];
+    for (int p = 0; p < np; p++) {
+        int sa = strip_of(c, edges, ax, c->pair_i[p]);
+        int st = sa >= 0 && sa == strip_of(c, edges, ax, c->pair_j[p]) ? sa : SS_NSTRIPS;
+        pair_out[cnt[st]++] = p;
+    }
+    return 1;
+}
+
+int ss_collect_dyn(const ss_esolve *c, int32_t *dyn, int32_t *nd, int32_t *bonds, int32_t *nb, int32_t *stamp, int32_t gen)
+{
+    if (!c || !dyn || !nd || !bonds || !nb || !stamp) return -1;
+    int n = 0, m = 0;
+    for (int i = 0; i < c->count; i++)
+        if ((c->flags[i] & (SS_PF_DEAD | SS_PF_PINNED)) == 0) dyn[n++] = i;
+    for (int q = 0; q < n; q++) {
+        const int32_t *slots = c->bond_slots + (size_t)dyn[q] * SS_MAX_BONDS_PER_PARTICLE;
+        for (int s = 0; s < SS_MAX_BONDS_PER_PARTICLE; s++) {
+            int k = slots[s];
+            if (k < 0 || !c->b_alive[k] || stamp[k] == gen) continue;
+            stamp[k] = gen;
+            bonds[m++] = k;
+            c->b_acc[k] = 0;
+        }
+    }
+    *nd = n; *nb = m;
+    return 0;
+}
+
+/* ------------------------------------------------------------------ PostSubstep particle loop (fast part) */
+
+int ss_post_scan(const ss_esolve *c, float *peak_t, const int32_t *ev, const uint8_t *kind, const int32_t *body_at,
+                 const int32_t *dyn, int32_t start, int32_t nd, float x0, float y0, float x1, float y1,
+                 float liquid_grow_speed)
+{
+    if (!c || !peak_t || !ev || !kind || !body_at || (!dyn && nd > 0)) return -1;
+    const ss_mats *mt = c->mats;
+    float lg2 = liquid_grow_speed * liquid_grow_speed;
+    for (int q = start; q < nd; q++) {
+        int i = dyn[q];
+        uint8_t f = c->flags[i];
+        if (f & SS_PF_DEAD) continue;
+        float x = c->x[i], y = c->y[i];
+        if (x < x0 || x >= x1 || y < y0 || y >= y1) return q;
+        /* PhaseChange */
+        float m = c->m[i];
+        if (m > 0) {
+            int id = c->mat[i];
+            float e = c->e[i] / m;
+            float t = mat_temperature_from_e(mt, id, e);
+            if (t > peak_t[i]) peak_t[i] = t;
+            if (e > mt->e_boil_start[id]) return q;
+            c->flags[i] = f = (uint8_t)(f & ~SS_PF_VAPOUR);
+            float lf = mat_liquid_fraction(mt, id, e);
+            if ((f & SS_PF_LIQUID) == 0 && lf >= 0.5f) return q;
+            else if ((f & SS_PF_LIQUID) != 0 && lf < 0.5f) c->flags[i] = f = (uint8_t)(f & ~SS_PF_LIQUID);
+        }
+        /* GrowRegionNear */
+        int cx = cs_f2i(floorf((x - c->ox) / c->cell)), cy = cs_f2i(floorf(c->hgt - (y - c->oy) / c->cell));
+        if ((unsigned)cx >= (unsigned)c->w || (unsigned)cy >= (unsigned)c->hgt) continue;
+        int evi = ev[i];
+        float vx = c->vx[i], vy = c->vy[i];
+        float v2 = vx * vx + vy * vy;
+        if ((f & SS_PF_LIQUID) != 0 && v2 < lg2) continue;
+        int reach = 1 + cs_f2i(cs_minf(3, sqrtf(v2) * 1e-4f));
+        int ts = c->tile_size, tx = c->tiles_x;
+        const int32_t *own = c->tile_owner;
+        {
+            int xa = cx - reach > 0 ? cx - reach : 0, xb = cx + reach < c->w - 1 ? cx + reach : c->w - 1;
+            int ya = cy - reach > 0 ? cy - reach : 0, yb = cy + reach < c->hgt - 1 ? cy + reach : c->hgt - 1;
+            if (own[(ya / ts) * tx + xa / ts] == evi && own[(ya / ts) * tx + xb / ts] == evi &&
+                own[(yb / ts) * tx + xa / ts] == evi && own[(yb / ts) * tx + xb / ts] == evi)
+                continue;
+        }
+        for (int dy = -reach; dy <= reach; dy++)
+            for (int dx = -reach; dx <= reach; dx++) {
+                int gx = cx + dx, gy = cy + dy;
+                if ((unsigned)gx >= (unsigned)c->w || (unsigned)gy >= (unsigned)c->hgt) continue;
+                int t = (gy / ts) * tx + gx / ts;
+                if (own[t] == evi) continue;
+                int cc = gy * c->w + gx;
+                if (kind[cc] == 0 && body_at[cc] == 0 && own[t] == 0) continue;
+                return q;
+            }
+    }
+    return nd;
 }

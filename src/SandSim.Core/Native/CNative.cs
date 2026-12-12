@@ -12,7 +12,7 @@ namespace SandSim.Core.Native;
 /// </summary>
 public static unsafe class CNative
 {
-    public const int AbiVersion = 11;
+    public const int AbiVersion = 12;
     private const string Lib = "sandsim_c";
 
     static CNative()
@@ -257,6 +257,7 @@ public static unsafe class CNative
     }
 
     [DllImport(Lib)] public static extern void ss_cgrid_stats(long* o);
+    [DllImport(Lib)] public static extern void ss_solve_stats(long* o);
     [DllImport(Lib)] public static extern IntPtr ss_cgrid_new();
     [DllImport(Lib)] public static extern void ss_cgrid_free(IntPtr g);
     [DllImport(Lib)] public static extern int ss_cgrid_build(IntPtr g, CGridIn* inp, int* dyn, int nd);
@@ -299,6 +300,7 @@ public static unsafe class CNative
         public int* TileOwner;
         public byte* PinSnap;
         public float Cf, SettleSpeed, H;
+        public float WakeSpeed, LiquidWakeSpeed;
         public IntPtr Release;
     }
 
@@ -312,6 +314,11 @@ public static unsafe class CNative
 
     [DllImport(Lib)] public static extern int ss_solve_pass(ESolve* c, int* bonds, int nb, int* pairs, int np, int firstIter, ELedger* led);
     [DllImport(Lib)] public static extern int ss_prepare_bonds(ESolve* c, int* bonds, int nb, int threads);
+    [DllImport(Lib)] public static extern int ss_partition(ESolve* c, int* dyn, int nd, int* bonds, int nb, int np, int minParticles,
+        float* edges, int* alongX, byte* pinSnap, int* bondOut, int* bondOff, int* pairOut, int* pairOff);
+    [DllImport(Lib)] public static extern int ss_collect_dyn(ESolve* c, int* dyn, int* nd, int* bonds, int* nb, int* stamp, int gen);
+    [DllImport(Lib)] public static extern int ss_post_scan(ESolve* c, float* peakT, int* ev, byte* kind, int* bodyAt, int* dyn, int start, int nd,
+        float x0, float y0, float x1, float y1, float liquidGrowSpeed);
     [DllImport(Lib)] public static extern int ss_bond_failures(ESolve* c, int* bonds, int nb, int* outp);
 
     [DllImport(Lib)] public static extern int ss_abi_version();
