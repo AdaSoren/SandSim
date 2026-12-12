@@ -24,7 +24,7 @@ and 6 threads).
 | 12 | Event solve in C: bond prepare, strip partition (stable counting sort), serial and strip passes (bonds, contacts, releases), dynamic-list collect, bond failures, post-step scan (CSolve, ABI 12) | done |
 | 13 | Component health grid pass and max component id in C (CHealth, ABI 13) | done |
 | 14 | Gas active-tile scans vectorised; thermal pass C skips non-surface cells eight at a time | done |
-| 15 | Pass-2 benchmarks vs the reference and pass 1 | runner-output/bench-pass2/SUMMARY.md (not committed) |
+| 15 | Pass-2 benchmarks vs the reference and pass 1 | done: runner-output/bench-pass2/SUMMARY.md (not committed). Same-run medians vs the reference: hold 39 → 13 ms/step, heavy rod 5317 → 3159 ms (1.68x), battle 22.3 → 18.8 s (1.19x), small impact scenes 1.06–1.16x; physics identical in all 70 hits |
 
 Event solver in C: the C pass calls back into C# (`ReleaseCb`, an `UnmanagedCallersOnly` function pointer) for the
 rare release that changes state (waking a sleeper, freeing a held cell); the post-step scan hands back to the C#
@@ -55,5 +55,6 @@ found next to SandSim.Core.dll, then `$SANDSIM_C_LIB`, then the default search p
 ## Tests
 
 - Fast: `dotnet test src/SandSim.Tests -c Release --filter "Speed!=slow&Speed!=tool"`: 165 pass (~35 s).
-- Slow: `dotnet test src/SandSim.Tests -c Release --filter "Speed=slow"` (~50 min).
+  The native parity tests also switch CSolve/CHealth and assert that the C solve ran.
+- Slow: `dotnet test src/SandSim.Tests -c Release --filter "Speed=slow"`: 40 pass (46 min, pass 2 at a3a9480).
 - C: `ctest --test-dir native/build -L fast`.
