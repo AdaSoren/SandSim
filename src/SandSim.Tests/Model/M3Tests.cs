@@ -451,21 +451,53 @@ public class M3Tests
         }
     }
 
-    [Trait("Speed", "slow")]
+    /// <summary>
+    /// E4 fixture: the cargo bay of ship-modular on its own, scaled down (same 2 cm cells, materials, bond kinds and
+    /// layout). An aluminium bay (4 cm walls, inside x 0.24-1.76, y 0.24-1.76) with air at 101 kPa, in zero G with
+    /// vacuum outside and 0.8 m of open grid above the roof. Two free plastic crates (0.4 x 0.4 m) sit on one plastic
+    /// strap that runs under both, as in the ship: the crates are held static by the strap until the strap is cut.
+    /// </summary>
+    internal static SceneSpec CargoBayScene() => SceneSpec.Parse("""
+    {
+      "id": "e4-cargo-bay", "description": "E4: cargo bay with two strapped crates (ship-modular's bay, scaled down)",
+      "widthM": 2.0, "heightM": 2.6, "cellSizeM": 0.02, "originXM": 0, "originYM": 0,
+      "gravity": { "kind": "none" }, "exterior": "vacuum", "defaultTemperatureK": 293,
+      "components": [ { "tag": "hull" }, { "tag": "cargo_crates" }, { "tag": "cargo_straps" } ],
+      "ops": [
+        { "label": "bay", "component": "hull", "xM": 0.2, "yM": 0.2, "wM": 1.6, "hM": 1.6, "thicknessM": 0.04, "material": "aluminium", "bond": "structure", "op": "shell" },
+        { "label": "crate 1", "component": "cargo_crates", "xM": 0.4, "yM": 1.2, "wM": 0.4, "hM": 0.4, "material": "plastic", "bond": "free", "op": "rect" },
+        { "label": "crate 2", "component": "cargo_crates", "xM": 1.2, "yM": 1.2, "wM": 0.4, "hM": 0.4, "material": "plastic", "bond": "free", "op": "rect" },
+        { "label": "straps", "component": "cargo_straps", "xM": 0.3, "yM": 1.1, "wM": 1.4, "hM": 0.04, "material": "plastic", "bond": "strap", "op": "rect" },
+        { "label": "cargo air", "component": "hull", "xM": 0.24, "yM": 0.24, "wM": 1.52, "hM": 1.52, "species": "air", "pressurePa": 101325, "temperatureK": 293, "op": "gas" }
+      ]
+    }
+    """);
+
+    /// <summary>
+    /// The roof of the cargo bay is opened over its whole width and the air vents to vacuum through it. With the straps
+    /// intact the crates stay static (held by the strap); with the strap cut between them crate 1 is released as a
+    /// loose body and the venting air carries it up and out through the hole. Was run on the whole ship-modular map
+    /// (11 min for the cut case); the compact bay of <see cref="CargoBayScene"/> checks the same strap-hold rule and
+    /// venting drag. E4_T (s) sets the longest run time.
+    /// </summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void E4_cutting_the_straps_frees_the_crate_and_it_drifts_out_of_the_hole(bool cut)
     {
-        using var sim = Kit.Load("ship-modular");
+        const double roofY = 1.8, crateY0 = 1.4, crateHalfH = 0.2, splitX = 1.0;
+        using var sim = new SandSimHarness();
+        Assert.True(sim.TryLoadSceneSpec(CargoBayScene(), out var err), err);
         var s = sim.Sim;
         var a0 = sim.ReadAudit();
         int crateComp = sim.Sim.Spec!.ComponentId("cargo_crates");
         int CrateBodies() => s.Bodies.Count(b => b.Count > 0 && b.Comp[0] == crateComp);
         int crateCells0 = Enumerable.Range(0, s.W.N).Count(i => s.W.Kind[i] != CellKind.Empty && s.W.Comp[i] == crateComp);
-        // The cargo bay roof opened over its whole width (x 4.95-8.28; roof y 4.76-4.80), above both crates.
-        PaintVacuumRect(sim, 4.95, 8.28, 4.74, 4.82);
-        if (cut) PaintVacuumRect(sim, 6.27, 6.37, 2.78, 2.86); // cut the strap between the two crates
+        Assert.True(crateCells0 > 0);
+        Assert.Equal(0, CrateBodies()); // the strap holds both crates static at load
+        // The bay roof opened over its whole inside width (x 0.24-1.76; roof y 1.76-1.80), above both crates.
+        PaintVacuumRect(sim, 0.25, 1.75, 1.74, 1.82);
+        if (cut) PaintVacuumRect(sim, splitX - 0.05, splitX + 0.05, 1.08, 1.16); // cut the strap between the two crates
         double top = 0, vy = 0;
         Body? crate = null;
         double tMax = double.Parse(Environment.GetEnvironmentVariable("E4_T") ?? "4.0");
@@ -473,15 +505,15 @@ public class M3Tests
         {
             var r = sim.Step(0.01);
             Assert.True(r.Status == StepStatus.Ok, s.LastError);
-            crate ??= s.Bodies.Where(b => b.Count > 0 && b.Comp[0] == crateComp && b.X < 6.2).OrderByDescending(b => b.Mass).FirstOrDefault();
+            crate ??= s.Bodies.Where(b => b.Count > 0 && b.Comp[0] == crateComp && b.X < splitX).OrderByDescending(b => b.Mass).FirstOrDefault();
             if (crate != null) { top = Math.Max(top, s.Bodies.Contains(crate) ? crate.Y : 99); vy = crate.Vy; }
             if (crate != null && Math.Round(sim.SimTime * 100) % 10 == 0) _log.WriteLine($"   t {sim.SimTime:F2} crate y {crate.Y:F3} vy {crate.Vy:F3} vx {crate.Vx:F3} w {crate.Omega:F3}");
-            if (top >= 99 || top - 0.6 > 4.8) break; // its top has come out through the roof
+            if (top >= 99 || top - crateHalfH > roofY) break; // its bottom has come out through the roof
         }
         int staticCrate = Enumerable.Range(0, s.W.N).Count(i => s.W.Kind[i] != CellKind.Empty && s.W.Comp[i] == crateComp);
         string png = Kit.SaveMaterialPng(sim, cut ? "e4-cut" : "e4-intact");
         _log.WriteLine($"E4 straps {(cut ? "cut" : "intact")}: crate cells held static {staticCrate} of {crateCells0}, crate bodies {CrateBodies()}, " +
-                       $"crate 1 highest centre y {(top >= 99 ? "left the grid" : top.ToString("F3"))} (roof 4.80, start 3.50), t {sim.SimTime:F2} s; frame {png}");
+                       $"crate 1 highest centre y {(top >= 99 ? "left the grid" : top.ToString("F3"))} (roof {roofY:F2}, start {crateY0:F2}), t {sim.SimTime:F2} s; frame {png}");
         if (!cut)
         {
             Assert.Equal(crateCells0, staticCrate);
@@ -490,8 +522,10 @@ public class M3Tests
         else
         {
             Assert.NotNull(crate);
-            Assert.True(top >= 99 || (top + 0.6 > 4.8 && vy > 0), "crate did not drift out through the hole");
+            Assert.True(top >= 99 || (top + crateHalfH > roofY && vy > 0), "crate did not drift out through the hole");
         }
+        var a1 = sim.ReadAudit();
+        _log.WriteLine($"   mass {a1.MassKg:E6} kg, drift {a1.MassKg - a0.MassKg - (a1.InjectedMassKg - a0.InjectedMassKg):E3} kg; injected {a1.InjectedMassKg - a0.InjectedMassKg:E3} kg; floor removed {s.GasFloorRemoved:E3}, sink {s.GasSinkSwept:E3}, clip unpaid {s.GasClipUnpaid:E3}");
         Kit.AssertAuditClean(sim, a0, _log);
     }
 

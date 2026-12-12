@@ -154,7 +154,9 @@ public class M5Tests
         // Very rich (H2 : O2 about 4.8 : 1 by moles): without the leak the oxygen runs out with most of the fuel unburned.
         const string mix = "air@101325@293;lh2@101325@293", igniter = "air@101325@1500";
         const string loxOp = """{ "label": "lox", "component": "lox", "xM": 0.26, "yM": 0.24, "wM": 0.06, "hM": 0.12, "material": "lox", "temperatureK": 90, "bond": "none", "op": "rect" }""";
-        double tEnd = double.Parse(Environment.GetEnvironmentVariable("J2_T") ?? "1.5");
+        // Both fires are over before t 0.2 s (heat released, peak T and H2 left are the same at 0.3, 0.6 and 1.5 s), so
+        // 0.3 s covers the whole burn; J2_T=1.5 runs the original window.
+        double tEnd = double.Parse(Environment.GetEnvironmentVariable("J2_T") ?? "0.3");
         using var dry = Box("j2-dry", mix, igniter);
         var ad = dry.ReadAudit();
         var rd = Burn(dry, tEnd);

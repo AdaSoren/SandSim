@@ -157,7 +157,9 @@ public class NativeParityTests
                 using var h = new SandSimHarness(Data(c));
                 Assert.True(h.TryLoadSceneSpec(FallingPile(air), out var err), err);
                 var kind0 = (CellKind[])h.Sim.W.Kind.Clone();
-                for (int k = 0; k < (air ? 120 : 60); k++) Assert.Equal(StepStatus.Ok, h.Step(0.02).Status);
+                // In air no cell changes before step ~52; by step 64 about 300 of the 400 pile cells have moved and are
+                // landing through the air (was 120 steps, settled long before the end).
+                for (int k = 0; k < (air ? 64 : 60); k++) Assert.Equal(StepStatus.Ok, h.Step(0.02).Status);
                 if (c) Assert.True(h.Sim.CLooseSteps > 0);
                 int moved = 0;
                 for (int i = 0; i < kind0.Length; i++) if (kind0[i] != h.Sim.W.Kind[i]) moved++;
