@@ -113,7 +113,9 @@ public class M5Tests
         // Hydrogen-rich mixture (H2 : O2 about 2.4 : 1 by moles), so oxygen runs out first. Hot air lights it.
         using var air = Box("j1-air", "air@101325@293;lh2@50000@293", "air@101325@1500");
         var a0 = air.ReadAudit();
-        var r = Burn(air, 1.0);
+        // The fire is out before t 0.2 s; 0.5 s (was 1.0 s; J1_T overrides) still leaves 0.3 s of no release for the
+        // "went out" check over the last 0.2 s.
+        var r = Burn(air, double.Parse(Environment.GetEnvironmentVariable("J1_T") ?? "0.5"));
         _log.WriteLine($"J1 air: released {r.Released / 1e3:F1} kJ, O2 {r.O2Start * 1e3:F2} -> {r.O2End * 1e3:F4} g, H2 {r.H2Start * 1e3:F3} -> {r.H2End * 1e3:F3} g, " +
                        $"peak gas {r.PeakT:F0} K, mean gas at end {r.MeanTEnd:F0} K, released in the last 0.2 s {r.LastRelease:E2} J");
         Kit.AssertAuditClean(air, a0, _log);
@@ -154,7 +156,9 @@ public class M5Tests
         // Very rich (H2 : O2 about 4.8 : 1 by moles): without the leak the oxygen runs out with most of the fuel unburned.
         const string mix = "air@101325@293;lh2@101325@293", igniter = "air@101325@1500";
         const string loxOp = """{ "label": "lox", "component": "lox", "xM": 0.26, "yM": 0.24, "wM": 0.06, "hM": 0.12, "material": "lox", "temperatureK": 90, "bond": "none", "op": "rect" }""";
-        double tEnd = double.Parse(Environment.GetEnvironmentVariable("J2_T") ?? "1.5");
+        // Both fires are over before t 0.2 s (heat released, peak T and H2 left are the same at 0.3, 0.6 and 1.5 s), so
+        // 0.3 s covers the whole burn; J2_T=1.5 runs the original window.
+        double tEnd = double.Parse(Environment.GetEnvironmentVariable("J2_T") ?? "0.3");
         using var dry = Box("j2-dry", mix, igniter);
         var ad = dry.ReadAudit();
         var rd = Burn(dry, tEnd);

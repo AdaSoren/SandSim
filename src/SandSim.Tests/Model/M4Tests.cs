@@ -291,7 +291,9 @@ public class M4PhaseTests
         sim.Paint(PaintOp.Vacuum((int)(0.49 / s.W.Cell), s.W.H - 1 - (int)(0.59 / s.W.Cell), 1));
         wall.RemoveAll(i => s.W.Mass[i] <= 0); wetWall.RemoveAll(i => s.W.Mass[i] <= 0); dryWall.RemoveAll(i => s.W.Mass[i] <= 0);
         double m0 = LiquidMass(), e0 = LiquidE(), w0 = WallE(), tWet0 = MeanT(wetWall), tDry0 = MeanT(dryWall), boiled0 = s.BoiledMass;
-        double tEnd = double.Parse(Environment.GetEnvironmentVariable("G5_T") ?? "2.0");
+        // 1 s (was 2 s; G5_T=2 runs that): the boil-off rate is steady from 0.2 s on (about 67 g boiled against 2.4 g
+        // of pocket, within 1 % of heat / latent, wet wall chilled about 4 K), so the checks see the same balance.
+        double tEnd = double.Parse(Environment.GetEnvironmentVariable("G5_T") ?? "1.0");
         while (sim.SimTime < tEnd - 1e-9)
         {
             Assert.True(sim.Step(0.005).Status == StepStatus.Ok, s.LastError);

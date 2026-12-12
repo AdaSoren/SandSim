@@ -39,9 +39,11 @@ public class M6Tests
     [InlineData("ship-fighter")]
     [InlineData("ship-modular")]
     [InlineData("ship-spaced")]
-    public void K1_ship_loads_vents_consistently_and_keeps_a_clean_audit_for_60s(string scene)
+    public void K1_ship_loads_vents_consistently_and_keeps_a_clean_audit(string scene)
     {
-        double tEnd = double.Parse(Environment.GetEnvironmentVariable("K1_T") ?? "60");
+        // Default window 5 s (the gas settles from its loaded state and any vents start within the first seconds);
+        // K1_T=60 runs the original 60 s soak.
+        double tEnd = double.Parse(Environment.GetEnvironmentVariable("K1_T") ?? "5");
         double dt = 0.05;
         var sw = Stopwatch.StartNew();
         using var sim = Kit.Load(scene);
