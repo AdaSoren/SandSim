@@ -237,6 +237,59 @@ public class SandboxTests
         Kit.AssertAuditClean(sim, a0, _log);
     }
 
+    // ------------------------------------------------------------------ hot dusty cloud: gas sub-step
+
+    /// <summary>Sub-steps over 50 ms and the smallest sub-step that is not the end-of-step remainder (the last cycle
+    /// of each step takes whatever time is left, which can be nanoseconds and means nothing).</summary>
+    private static (int subs, double wallMs) RunBox(SandSimHarness sim, int steps)
+    {
+        int subs = 0;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        for (int k = 0; k < steps; k++) { var r = sim.Step(1e-3); Assert.Equal(StepStatus.Ok, r.Status); subs += r.SubSteps; }
+        return (subs, sw.Elapsed.TotalMilliseconds);
+    }
+
+    /// <summary>Issue 5 of the brief: a hot (~3200 K) spot holding rock vapour and dust next to cold air must not make
+    /// the gas step much finer than the same spot of plain hot air. (The planet-city slowdown Jon saw was the blast
+    /// wave of the heat-brushed spot waking the whole atmosphere, the same with or without dust: STATUS.md.)</summary>
+    [Fact, Trait("Speed", "fast")]
+    public void A_hot_dusty_spot_steps_like_a_plain_hot_spot()
+    {
+        SandSimHarness Make(bool dusty, bool hot)
+        {
+            var sim = DustTests.Box(dusty ? "hot-dusty" : "hot-plain", "air@101325@293", gravity: true);
+            var s = sim.Sim;
+            var (x, y) = CellOf(sim, 0.4, 0.3);
+            if (dusty)
+            {
+                s.AddDustRect(0.36, 0.26, 0.08, 0.08, Mat(s, "rock"), 2.0, 3200);
+                // and rock vapour (gas), as an evaporating wall gives off
+                foreach (int i in Enumerable.Range(0, s.W.N))
+                {
+                    var (cx, cy) = s.W.Centre(i % s.W.W, i / s.W.W);
+                    if (cx < 0.36 || cx > 0.44 || cy < 0.26 || cy > 0.34 || s.W.Kind[i] != CellKind.Empty) continue;
+                    var rock = s.Mats[Mat(s, "rock")];
+                    float m = 0.1f * s.W.CellVolume; // ~44 kPa of vapour at 3200 K: the spot stays close to the plain one in pressure
+                    s.AddVapour((float)cx, (float)cy, Mat(s, "rock"), m, m * rock.GasEFromT(3200f), 0, 0);
+                }
+            }
+            if (hot) sim.Paint(PaintOp.Heat(x, y, 2, 2900));
+            return sim;
+        }
+        using var clean = Make(false, false);
+        using var plain = Make(false, true);
+        using var dusty = Make(true, true);
+        RunBox(clean, 5); RunBox(plain, 5); RunBox(dusty, 5); // warm-up (JIT)
+        var c = RunBox(clean, 50);
+        var p = RunBox(plain, 50);
+        var d = RunBox(dusty, 50);
+        _log.WriteLine($"50 ms: clean {c.subs} sub-steps {c.wallMs:F0} ms; plain hot {p.subs} sub-steps {p.wallMs:F0} ms; hot with rock vapour + dust {d.subs} sub-steps {d.wallMs:F0} ms");
+        Assert.True(d.subs <= 1.5 * p.subs, $"the dusty hot spot needs {d.subs} sub-steps against {p.subs} for plain hot air");
+        Assert.True(d.wallMs <= 3 * p.wallMs + 50, $"the dusty hot spot took {d.wallMs:F0} ms against {p.wallMs:F0} ms");
+        Assert.True(p.subs <= 8 * c.subs, $"plain hot air needs {p.subs} sub-steps against {c.subs} clean");
+        AssertFinite(dusty, "hot dusty box");
+    }
+
     // ------------------------------------------------------------------ Jon's case: brushing copper in planet-city
 
     [Fact, Trait("Speed", "slow")]

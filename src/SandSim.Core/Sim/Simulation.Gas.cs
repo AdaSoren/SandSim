@@ -69,7 +69,7 @@ public sealed partial class Simulation
 
     /// <summary>Add vapour (mass m of material mat, total energy e incl. kinetic, momentum) to the gas cell under (x, y).
     /// Returns false if the point is outside the grid.</summary>
-    internal bool AddVapour(float x, float y, int mat, float m, float eTotal, float px, float py)
+    public bool AddVapour(float x, float y, int mat, float m, float eTotal, float px, float py)
     {
         if (!W.CellAt(x, y, out int cx, out int cy)) return false;
         int i = W.Idx(cx, cy);
