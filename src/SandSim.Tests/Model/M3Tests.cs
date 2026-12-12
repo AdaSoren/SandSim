@@ -234,6 +234,7 @@ public class M3Tests
         Assert.True(r.CompsKept, r.CompNote);
     }
 
+    [Trait("Speed", "slow")]
     [Fact]
     public void B9_refine_and_coarsen_on_the_spaced_hull()
     {
@@ -450,6 +451,7 @@ public class M3Tests
         }
     }
 
+    [Trait("Speed", "slow")]
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

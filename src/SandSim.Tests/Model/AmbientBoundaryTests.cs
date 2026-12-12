@@ -91,6 +91,7 @@ public class AmbientBoundaryTests
 
     /// <summary>(c) A vacuum-edge scene (no boundary field) gives the same state, bit for bit, as before the ambient
     /// boundary was added; "boundary": "exterior" is the same as leaving it out.</summary>
+    [Trait("Speed", "slow")]
     [Fact]
     public void Vacuum_scenes_are_unchanged_bit_for_bit()
     {
@@ -123,6 +124,7 @@ public class AmbientBoundaryTests
 
     /// <summary>(a) A hydrostatic atmosphere with ambient edges holds at rest: no mass leaves, nothing moves, the gas
     /// tiles go to sleep, and the audit is clean. The same scene with vacuum edges loses a large part of its air.</summary>
+    [Trait("Speed", "slow")]
     [Fact]
     public void Ambient_atmosphere_holds_at_rest_and_sleeps()
     {
@@ -214,6 +216,7 @@ public class AmbientBoundaryTests
     /// the wave leaves the grid, so little comes back; with a solid rock wall in the same place (x 23-24 m) it is
     /// reflected. The edge region then relaxes to the ambient pressure, and the audit stays clean (mass and energy
     /// crossing the edge are booked as boundary exchange).</summary>
+    [Trait("Speed", "slow")]
     [Fact]
     public void Blast_near_an_ambient_edge_leaves_instead_of_reflecting()
     {

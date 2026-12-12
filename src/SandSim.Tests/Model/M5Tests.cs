@@ -106,6 +106,7 @@ public class M5Tests
 
     // ------------------------------------------------------------------ J1
 
+    [Trait("Speed", "slow")]
     [Fact]
     public void J1_fire_needs_oxygen_and_a_sealed_volume_burns_until_the_oxygen_is_gone()
     {
@@ -146,6 +147,7 @@ public class M5Tests
 
     // ------------------------------------------------------------------ J2
 
+    [Trait("Speed", "slow")]
     [Fact]
     public void J2_lox_leak_next_to_hot_gas_burns_hotter()
     {
@@ -175,6 +177,7 @@ public class M5Tests
 
     // ------------------------------------------------------------------ J3
 
+    [Trait("Speed", "slow")]
     [Fact]
     public void J3_heat_released_equals_burned_mass_times_heat_of_reaction_and_mass_is_conserved()
     {

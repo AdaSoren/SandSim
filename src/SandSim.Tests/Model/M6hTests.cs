@@ -77,6 +77,7 @@ public class M6hTests
     /// mask is given back afterwards. Read here on Linux from /proc/thread-self/status; the Windows path (the mask
     /// SetThreadAffinityMask returns) cannot run on this machine. Elsewhere the test only checks the run.
     /// </summary>
+    [Trait("Speed", "slow")]
     [Fact]
     public void Pinned_gas_step_gives_the_caller_its_cpu_mask_back()
     {

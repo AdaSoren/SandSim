@@ -46,6 +46,7 @@ public class M6eTests
 
     /// <summary>Step 1: persistent gas workers (pinned, and not), with the primitive and save passes fused, against the
     /// Parallel.ForEach passes of fa9e921.</summary>
+    [Trait("Speed", "slow")]
     [Theory]
     [InlineData("")]
     [InlineData("0,2,4,6,8,10")]
@@ -58,6 +59,7 @@ public class M6eTests
 
     /// <summary>Step 2: faces into per-cell side slots, gathered by each cell (one face loop, no colours), against the
     /// coloured scatter; one stage (the default) and two (SSP-RK2), 6 threads and 1.</summary>
+    [Trait("Speed", "slow")]
     [Theory]
     [InlineData(false, 6)]
     [InlineData(true, 6)]
@@ -79,6 +81,7 @@ public class M6eTests
     }
 
     /// <summary>Step 2 under gravity (the hydrostatic terms of the faces): the C4 column with a hot base, 0.3 s.</summary>
+    [Trait("Speed", "slow")]
     [Fact]
     public void Gathered_faces_give_identical_results_under_gravity()
     {

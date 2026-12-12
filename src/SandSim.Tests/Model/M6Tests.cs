@@ -34,6 +34,7 @@ public class M6Tests
 
     // ------------------------------------------------------------------ K1
 
+    [Trait("Speed", "slow")]
     [Theory]
     [InlineData("ship-fighter")]
     [InlineData("ship-modular")]
@@ -355,6 +356,7 @@ public class M6Tests
         return run;
     }
 
+    [Trait("Speed", "slow")]
     [Theory]
     [MemberData(nameof(ShipScenarios))]
     public void K2_K3_ship_scenario_gives_sensible_health_and_a_local_frame(string file)
@@ -404,6 +406,7 @@ public class M6Tests
         if (file != "k2-4-blast-cargo.json") Assert.True(r.LargestFrameFraction <= 0.30, $"event frame covers {r.LargestFrameFraction:P1} of the ship");
     }
 
+    [Trait("Speed", "slow")]
     [Fact]
     public void K2_7_spaced_hull_bumper_protects_compared_with_a_shot_that_misses_it()
     {

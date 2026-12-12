@@ -40,6 +40,39 @@ On Linux, if SDL or cimgui do not load: `export LD_LIBRARY_PATH="$PWD/src/SandSi
 The stub (`HarnessCatalog` entry `stub`) has no physics. Its bench numbers only show that the plumbing works.
 Your adapter registers itself in `src/SandSim.Core/HarnessCatalog.cs`; keep the `stub` entry.
 
+## C core (claude-v2-c)
+
+This checkout is the C port of claude-v2-gas-leftovers: the hot per-cell kernels run in C11 (`native/`, built into
+`libsandsim_c.so`); everything else is the reference C#. See [`STATUS.md`](STATUS.md) for what runs where.
+
+| Path | What |
+| --- | --- |
+| `native/include/sandsim_c.h` | the stable C ABI (plain structs of pointers; `SS_ABI_VERSION`) |
+| `native/src/thermal.c` | conduction, gas-solid exchange, radiation, phase-change candidates |
+| `native/src/loose.c` | granular/liquid moves, an exact copy of .NET's `Array.Sort(float[], int[])` |
+| `native/src/gas_faces.c`, `gas_cells.c` | gas fluxes per face; open cache, primitives, Euler update, finish |
+| `native/tests/test_kernels.c` | C-only checks (conservation, heat direction, threads) |
+| `src/SandSim.Core/Native/CNative.cs` | P/Invoke mirror of the header, library resolver |
+| `src/SandSim.Core/Sim/Simulation.Native.cs` | the C# side: pins arrays, calls a kernel, books results |
+
+**Build.** Needs cmake, gcc and OpenMP. `dotnet build SandSim.sln -c Release` builds the library too (the
+`SandSimNativeBuild` target of SandSim.Core runs cmake in `native/build` and copies the .so next to the assembly);
+`-p:SandSimNative=false` skips it and the C# kernels run. Flags: `-O3 -march=native -ffp-contract=off`, no fast-math.
+
+**Results.** Each kernel keeps the C# operation order, so the C path gives the same floats as the C# path, at any
+thread count (parallel loops are gathers or write disjoint cells; order-dependent passes stay serial or are merged in
+order). `SANDSIM_CFG="CThermal=False;CLoose=False;CGas=False"` runs the C# kernels for comparison.
+
+**Tests** (Release):
+
+```bash
+dotnet test src/SandSim.Tests -c Release --filter "Speed!=slow&Speed!=tool"   # fast set
+dotnet test src/SandSim.Tests -c Release --filter "Speed=slow"                # slow set
+ctest --test-dir native/build -L fast                                         # C kernel checks
+```
+
+`Speed=tool` marks diagnostic helpers (e.g. `NativeDiffTool`, the first-difference finder), not tests.
+
 ## Third-party components
 
 The UI stack vendors native libraries and C# bindings rather than NuGet packages. Versions, sources and licenses are in

@@ -15,6 +15,7 @@ public class FloatTrialTests
 
     /// <summary>The SIMD face fluxes (Vector&lt;float&gt;, 8 lanes on AVX2) and the scalar faces give the same state to the
     /// last bit: an 8 km/s hit on the modular ship, 2 ms, with gasSimd on and off.</summary>
+    [Trait("Speed", "slow")]
     [Fact]
     public void Simd_and_scalar_gas_faces_give_identical_results_in_float()
     {

@@ -205,6 +205,7 @@ public class M2Tests
         return area * p0 * Math.Sqrt(g / (r * t0)) * Math.Pow(2 / (g + 1), (g + 1) / (2 * (g - 1)));
     }
 
+    [Trait("Speed", "slow")]
     [Fact]
     public void C3_habitat_vents_at_the_orifice_rate()
     {
@@ -286,6 +287,7 @@ public class M2Tests
         return v;
     }
 
+    [Trait("Speed", "slow")]
     [Fact]
     public void C4_convection_under_gravity_and_not_in_zero_g()
     {
@@ -329,6 +331,7 @@ public class M2Tests
 
     // ------------------------------------------------------------------ C5
 
+    [Trait("Speed", "slow")]
     [Theory]
     [InlineData("air", 293.0, 101325.0)]
     [InlineData("water", 500.0, 300000.0)]

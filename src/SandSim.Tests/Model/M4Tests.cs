@@ -254,6 +254,7 @@ public class M4PhaseTests
 
     // ------------------------------------------------------------------ G5 cryo boil-off
 
+    [Trait("Speed", "slow")]
     [Fact]
     public void G5_punctured_lox_tank_boils_off_with_latent_heat_and_chills_its_wall()
     {
@@ -420,6 +421,7 @@ public class M4SourceTests
 
     // ------------------------------------------------------------------ G4 blast
 
+    [Trait("Speed", "slow")]
     [Fact]
     public void G4_blast_in_the_habitat_spikes_the_pressure_breaks_the_wall_and_vents()
     {
@@ -452,6 +454,7 @@ public class M4SourceTests
         Kit.AssertAuditClean(sim, a0, _log);
     }
 
+    [Trait("Speed", "slow")]
     [Fact]
     public void G4_blast_in_a_closed_bay_pushes_a_loose_door_panel()
     {
