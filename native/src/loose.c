@@ -274,6 +274,9 @@ int ss_loose_step(const ss_world *w, const ss_world_ext *x, ss_gas *g, ss_gas_ti
         float ang = atan2f(-gy, gx);
         int dir = (((int)rintf(ang / (3.14159265358979323846f / 4))) % 8 + 8) % 8;
         float speed = sqrtf(x->vx[i] * x->vx[i] + x->vy[i] * x->vy[i]);
+        /* Inside its cell it has already fallen travel: real speed sqrt(v^2 + 2 g travel) (the stored velocity only
+           changes when the cell moves), so s = g t^2 / 2 holds from the first step. Same as the C# loop. */
+        if (s->travel[i] > 0) speed = sqrtf(speed * speed + 2 * gm * s->travel[i]);
         s->travel[i] += speed * dt + 0.5f * gm * dt * dt;
         int guard = 0;
         while (s->travel[i] >= cell && guard++ < 8) {
@@ -315,7 +318,7 @@ int ss_loose_step(const ss_world *w, const ss_world_ext *x, ss_gas *g, ss_gas_ti
                 w->energy[i] += 0.5f * m0 * (x->vx[i] * x->vx[i] + x->vy[i] * x->vy[i]);
                 io->anchor_px += m0 * x->vx[i];
                 io->anchor_py += m0 * x->vy[i];
-                x->vx[i] = 0; x->vy[i] = 0; s->travel[i] = cell;
+                x->vx[i] = 0; x->vy[i] = 0; s->travel[i] = 0; /* at rest: falls from rest at g (C# comment) */
                 break;
             }
             move_loose(&c, i, target, used);

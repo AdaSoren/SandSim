@@ -137,6 +137,9 @@ public sealed class SandSimHarness : ISimHarness
     }
 
     public int Paint(in PaintOp op) => _sim.Paint(op);
+    public PaintPlacement ResolvePlacement(int materialId, PaintPlacement requested) => _sim.ResolvePlacement(materialId, requested);
+    public GravitySpec? Gravity => _sim.Spec?.Gravity;
+    public bool ReadSparkCells(List<int> dest) { _sim.ReadSparks(dest); return true; }
 
     public bool TryLaunchEvent(EventSpec spec, out int eventId, out string? error) => _sim.TryLaunch(spec, out eventId, out error);
 

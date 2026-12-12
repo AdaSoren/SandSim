@@ -175,6 +175,7 @@ public sealed partial class Simulation
         GasReset();
         ChemReset();
         DustReset();
+        _sparks.Clear();
         Version++;
     }
 

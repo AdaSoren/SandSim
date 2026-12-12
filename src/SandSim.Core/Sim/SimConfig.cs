@@ -90,6 +90,9 @@ public sealed class SimConfig
     /// <summary>Dust: vapour of a material that boils above DustCondenseMinBoilK (metals, rock, ceramic) condenses
     /// into dust of that material when its gas cools below the boiling point.</summary>
     public bool DustCondense { get; set; } = true;
+    /// <summary>Spark tool (PaintKind.Spark): temperature the spark brings gas and fuel up to, K. Above the ignition
+    /// temperature of every reaction in reactions.json.</summary>
+    public float SparkTemperatureK { get; set; } = 1400;
     public float DustCondenseMinBoilK { get; set; } = 1000;
     /// <summary>M6c: Verlet skin of the contact neighbour list, as a fraction of particle size (0: search every sub-step).
     /// Exact: the list is rebuilt before any particle could reach a pair it does not hold. Off: in a hit the particle set

@@ -175,6 +175,25 @@ public enum PaintKind : int
     SetVacuum = 2,
     /// <summary>v2: write ComponentId onto non-empty cells in the brush (0 clears it). Mass and energy unchanged.</summary>
     SetComponent = 3,
+    /// <summary>A brief ignition source: gas and matter in the disc are raised to DeltaTemperatureK (the spark
+    /// temperature, K; 0 = the sim's default, about 1400 K) if colder. Energy counted as injected. Sims may draw the
+    /// spot bright for a short time.</summary>
+    Spark = 4,
+}
+
+/// <summary>How SetMaterial places matter (extension; 0 = Solid, the original behaviour).</summary>
+public enum PaintPlacement : int
+{
+    /// <summary>Bonded, anchored structure (liquids and gases still take their natural state).</summary>
+    Solid = 0,
+    /// <summary>Unbonded loose cells: powder / rubble of a solid that falls and piles up; liquids and gases as they are.</summary>
+    Loose = 1,
+    /// <summary>The material's dust suspended in the gas of each cell (DustKgM3 per stroke, no pressure). Condensed
+    /// cells are left alone.</summary>
+    Dust = 2,
+    /// <summary>The sim picks: dust and smoke materials as Dust, liquids and gases at the paint temperature as Loose
+    /// (their natural state), everything else Solid. See ISimHarness.ResolvePlacement.</summary>
+    Auto = 3,
 }
 
 /// <summary>A brush stroke, applied to a disc of cells. Blittable.</summary>
@@ -194,9 +213,16 @@ public struct PaintOp
     /// SetComponent: written as is (0 clears). Other kinds ignore it.
     /// </summary>
     public int ComponentId;
+    /// <summary>Extension. SetMaterial: how the matter is placed (default Solid, the original behaviour).</summary>
+    public PaintPlacement Placement;
+    /// <summary>Extension. SetMaterial with Placement Dust: dust added per stroke, kg/m^3 (0 = the sim's default).</summary>
+    public double DustKgM3;
 
-    public static PaintOp Material(int x, int y, int radius, int materialId, int componentId = 0) =>
-        new() { Kind = PaintKind.SetMaterial, CenterX = x, CenterY = y, RadiusCells = radius, MaterialId = materialId, ComponentId = componentId };
+    public static PaintOp Material(int x, int y, int radius, int materialId, int componentId = 0, PaintPlacement placement = PaintPlacement.Solid) =>
+        new() { Kind = PaintKind.SetMaterial, CenterX = x, CenterY = y, RadiusCells = radius, MaterialId = materialId, ComponentId = componentId, Placement = placement };
+    /// <summary>Spark: raise the disc to sparkK (0 = the sim's default spark temperature).</summary>
+    public static PaintOp Spark(int x, int y, int radius, double sparkK = 0) =>
+        new() { Kind = PaintKind.Spark, CenterX = x, CenterY = y, RadiusCells = radius, DeltaTemperatureK = sparkK };
     public static PaintOp Component(int x, int y, int radius, int componentId) =>
         new() { Kind = PaintKind.SetComponent, CenterX = x, CenterY = y, RadiusCells = radius, ComponentId = componentId };
     public static PaintOp Heat(int x, int y, int radius, double deltaK) =>

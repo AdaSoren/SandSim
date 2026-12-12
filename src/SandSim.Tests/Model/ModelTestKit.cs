@@ -34,6 +34,16 @@ internal static class Kit
         return h;
     }
 
+    /// <summary>Load a workbench scene (../workbench/scenes: planet-city and its variants).</summary>
+    public static SandSimHarness LoadWorkbench(string scene, SimData? data = null)
+    {
+        string dir = Path.Combine(TestPaths.RepoRoot, "..", "workbench", "scenes");
+        var h = data == null ? new SandSimHarness() : new SandSimHarness(data);
+        var spec = SceneFiles.Find(scene, new[] { dir }) ?? throw new ArgumentException($"no {scene} in {dir}");
+        Assert.True(h.TryLoadSceneSpec(spec, out var err), err);
+        return h;
+    }
+
     public static ProjectileSpec Slug(double speed, double tx, double ty, double dirDeg = 0, double radius = 0.015, double? mass = 0.05,
         double startDistance = 0.3, string material = "steel") => new()
     {

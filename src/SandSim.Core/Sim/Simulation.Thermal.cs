@@ -486,7 +486,12 @@ public sealed partial class Simulation
             float ang = MathF.Atan2(-gy, gx);
             int dir = ((int)MathF.Round(ang / (MathF.PI / 4)) % 8 + 8) % 8;
             float speed = MathF.Sqrt((float)W.Vx[i] * W.Vx[i] + (float)W.Vy[i] * W.Vy[i]);
-            _travel[i] += (float)(speed * dt + 0.5f * g * dt * dt);
+            // The stored velocity only changes when the cell moves (from the potential it gave up). Inside its cell it
+            // has already fallen _travel: the speed it really has is sqrt(v^2 + 2 g travel), so s = g t^2 / 2 holds from
+            // the first step. Without this a fresh cell at rest needed about 50 s to make its first move.
+            // Same in native/src/loose.c.
+            if (_travel[i] > 0) speed = MathF.Sqrt(speed * speed + 2 * g * _travel[i]);
+            _travel[i] +=(float)(speed * dt + 0.5f * g * dt * dt);
             int guard = 0;
             while (_travel[i] >= W.Cell && guard++ < 8)
             {
@@ -525,8 +530,10 @@ public sealed partial class Simulation
                     float m0 = W.Mass[i];
                     W.Energy[i] += 0.5f * m0 * ((float)W.Vx[i] * W.Vx[i] + (float)W.Vy[i] * W.Vy[i]);
                     AnchorPx += m0 * W.Vx[i]; AnchorPy += m0 * W.Vy[i];
-                    // stays ready to move the moment a neighbour clears (no long wait to re-accelerate)
-                    W.Vx[i] = 0; W.Vy[i] = 0; _travel[i] = (float)W.Cell;
+                    // At rest: it starts from zero again and, once a neighbour clears, falls at g from rest (the speed
+                    // above). It used to stay primed at one cell, which let a whole column (or a bubble's water) jump at
+                    // once; now a bubble rises about one cell per free-fall time of a cell.
+                    W.Vx[i] = 0; W.Vy[i] = 0; _travel[i] = 0;
                     break;
                 }
                 MoveLoose(i, target, used);

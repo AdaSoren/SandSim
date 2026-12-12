@@ -139,6 +139,18 @@ public interface ISimHarness : IDisposable
     /// <summary>Per-event cost figures. Returns false if unsupported.</summary>
     bool TryGetEventStats(int eventId, out EventStats stats) { stats = default; return false; }
 
+    /// <summary>Extension: the placement a SetMaterial paint with <paramref name="requested"/> would use for this
+    /// material (Auto resolved). Default: Auto means Solid.</summary>
+    PaintPlacement ResolvePlacement(int materialId, PaintPlacement requested) =>
+        requested == PaintPlacement.Auto ? PaintPlacement.Solid : requested;
+
+    /// <summary>Extension: the gravity of the loaded scene, or null if the sim does not report it.</summary>
+    GravitySpec? Gravity => null;
+
+    /// <summary>Extension: append the view-grid cells (y * Width + x) still glowing from a Spark paint, so tools can
+    /// draw them bright. Returns false if unsupported.</summary>
+    bool ReadSparkCells(List<int> dest) => false;
+
     /// <summary>Current conservation audit totals.</summary>
     AuditTotals ReadAudit();
 

@@ -174,16 +174,26 @@ public sealed partial class Simulation
                     {
                         int m = op.MaterialId;
                         if (m < 0 || m >= Mats.Count) continue;
+                        var place = ResolvePlacement(m, op.Placement);
+                        if (place == PaintPlacement.Dust)
+                        {
+                            if (PaintDust(i, m, op.DustKgM3)) changed++;
+                            continue;
+                        }
                         int comp = op.ComponentId > 0 ? op.ComponentId : W.Comp[i] > 0 ? W.Comp[i] : Gas.HomeComp[i];
                         var (m0, e0) = CellContent(i);
                         RemoveCellContent(i);
                         if (m != 0)
                         {
                             var md = Mats[m];
-                            PlaceCondensed(i, m, md.DefaultPlacementK(AmbientK), (short)comp, BondKind.Structure, out _);
+                            PlaceCondensed(i, m, md.DefaultPlacementK(AmbientK), (short)comp,
+                                place == PaintPlacement.Loose ? BondKind.None : BondKind.Structure, out _);
                             if (W.Kind[i] == CellKind.Empty) Gas.HomeComp[i] = (short)comp;
                             painted.Add(i);
                         }
+                        // A fresh cell is at rest and has not started to fall yet.
+                        W.Vx[i] = 0; W.Vy[i] = 0;
+                        if (_travel.Length == W.N) _travel[i] = 0;
                         var (m1, e1) = CellContent(i);
                         InjMass += m1 - m0; InjEnergy += e1 - e0;
                         if (comp > 0) comps.Add(comp);
@@ -226,6 +236,38 @@ public sealed partial class Simulation
                         changed++;
                         break;
                     }
+                    case PaintKind.Spark:
+                    {
+                        float tS = op.DeltaTemperatureK > 0 ? (float)op.DeltaTemperatureK : Cfg.SparkTemperatureK;
+                        var (m0, e0) = CellContent(i);
+                        if (m0 <= 0) continue;
+                        if (W.Mass[i] > 0)
+                        {
+                            var md = Mats[W.Mat[i]];
+                            // A spark lights fuel; it does not melt a steel wall: other matter stops short of melting.
+                            float tc = md.Fuel ? tS : Math.Min(tS, md.MeltK - 1);
+                            float e1 = W.Mass[i] * md.CondensedEFromT(tc);
+                            if (e1 > W.Energy[i]) { W.Energy[i] = e1; W.PeakT[i] = Math.Max(W.PeakT[i], md.TemperatureFromE(e1 / W.Mass[i])); }
+                        }
+                        if (Gas.Total[i] > 0)
+                        {
+                            float t = GasTemperature(i);
+                            if (t < tS)
+                            {
+                                float eg = 0;
+                                for (int s = 0; s < Gas.Species.Count; s++)
+                                    if (Gas.Rho[s][i] > 0) eg += Gas.Rho[s][i] * Mats[Gas.Species[s]].CvGas * (tS - t);
+                                Gas.En[i] += eg;
+                                WakeGas(i);
+                            }
+                        }
+                        var (m1, e1c) = CellContent(i);
+                        if (e1c == e0) continue;
+                        InjEnergy += e1c - e0;
+                        MarkSpark(i);
+                        changed++;
+                        break;
+                    }
                     case PaintKind.SetComponent:
                     {
                         if (W.Kind[i] == CellKind.Empty && Gas.Total[i] <= 0) continue;
@@ -263,6 +305,78 @@ public sealed partial class Simulation
         }
         if (changed > 0) Version++;
         return changed;
+    }
+
+    /// <summary>The placement a SetMaterial paint uses (Auto resolved). A dust (particulate) material is never an
+    /// anchored solid: Solid means Dust for it, Loose means a loose cell of its source material.</summary>
+    public PaintPlacement ResolvePlacement(int m, PaintPlacement requested)
+    {
+        if (m <= 0 || m >= Mats.Count) return PaintPlacement.Solid;
+        var md = Mats[m];
+        float t = md.DefaultPlacementK(AmbientK);
+        bool fluid = md.IsGasAt(t) || t >= md.MeltK;
+        bool hasDust = md.Particulate || md.DustId > 0;
+        switch (requested)
+        {
+            case PaintPlacement.Auto:
+                if (md.Particulate) return PaintPlacement.Dust;
+                return fluid ? PaintPlacement.Loose : PaintPlacement.Solid;
+            case PaintPlacement.Solid:
+                return md.Particulate ? PaintPlacement.Dust : PaintPlacement.Solid;
+            case PaintPlacement.Dust:
+                return hasDust ? PaintPlacement.Dust : PaintPlacement.Loose; // no dust twin (water, gases): natural state
+            default:
+                return PaintPlacement.Loose;
+        }
+    }
+
+    /// <summary>Default dust added per brush stroke (kg/m^3) when PaintOp.DustKgM3 is 0.</summary>
+    public const float PaintDustKgM3 = 0.5f;
+
+    /// <summary>Paint dust: add the dust of material m, suspended in the gas of cell i (only a cell that holds gas or
+    /// vacuum, not condensed matter), at rest, at the gas temperature (ambient in vacuum). Booked as injected.</summary>
+    private bool PaintDust(int i, int m, double kgM3)
+    {
+        if (!GasOpenRaw(i)) return false;
+        var md = Mats[m];
+        int dust = md.Particulate ? m : md.DustId;
+        if (dust <= 0) return false;
+        float t = Gas.Total[i] > 0 ? GasTemperature(i) : md.DefaultPlacementK(AmbientK);
+        if (!float.IsFinite(t) || t <= 0) t = AmbientK;
+        float dm = (float)(kgM3 > 0 ? kgM3 : PaintDustKgM3) * W.CellVolume;
+        var (m0, e0) = CellContent(i);
+        // Keep the gas temperature: the cell's kinetic energy is spread over more mass, so add the internal part only
+        // after taking the old kinetic energy out and putting the new one back.
+        float tot = Gas.Total[i];
+        float ke0 = tot > 0 ? 0.5f * (Gas.Mx[i] * Gas.Mx[i] + Gas.My[i] * Gas.My[i]) / tot : 0;
+        int slot = Gas.Slot(dust);
+        Gas.Rho[slot][i] += dm; Gas.Total[i] += dm;
+        float ke1 = 0.5f * (Gas.Mx[i] * Gas.Mx[i] + Gas.My[i] * Gas.My[i]) / Gas.Total[i];
+        Gas.En[i] += dm * Mats[dust].GasEFromT(t) + (ke1 - ke0);
+        WakeGas(i);
+        var (m1, e1) = CellContent(i);
+        InjMass += m1 - m0; InjEnergy += e1 - e0;
+        return true;
+    }
+
+    // ------------------------------------------------------------------ spark marks (drawn bright for a short time)
+
+    private readonly List<(int Cell, double Until)> _sparks = new();
+
+    /// <summary>How long a spark mark stays bright (sim seconds).</summary>
+    public const double SparkGlowS = 0.2;
+
+    private void MarkSpark(int i)
+    {
+        for (int k = 0; k < _sparks.Count; k++) if (_sparks[k].Cell == i) { _sparks[k] = (i, Time + SparkGlowS); return; }
+        _sparks.Add((i, Time + SparkGlowS));
+    }
+
+    /// <summary>Cells (base grid index) still glowing from a spark; old marks are dropped.</summary>
+    public void ReadSparks(List<int> dest)
+    {
+        _sparks.RemoveAll(s => s.Until < Time);
+        foreach (var s in _sparks) dest.Add(s.Cell);
     }
 
     /// <summary>The bond kind a grid cell was made with (scene load or paint): anchored straps, anchored structure,
