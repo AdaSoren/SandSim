@@ -145,7 +145,7 @@ static void prep_tile(const ss_gas_cells_ctx *c, int t, int all, int save, float
             if (!all || !act || g->rho < rho_vac) continue;
             float sp = fabsf(g->u) + fabsf(g->v) + g->c * 1.5f;
             float gm = g->h;
-            if (gm > 1 && next_to_vacuum(c, cell, x, y)) sp = cs_maxf(sp, fabsf(g->u) + fabsf(g->v) + g->c / (gm - 1));
+            if (gm > 1 && next_to_vacuum(c, cell, x, y)) sp = cs_maxf(sp, fabsf(g->u) + fabsf(g->v) + g->c / cs_maxf(gm - 1, 0.1f)); /* EscapeMinGm1 */
             if (sp > smax) smax = sp;
         }
     if (all) tile_smax[t] = smax;

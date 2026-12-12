@@ -452,7 +452,7 @@ public sealed partial class Simulation
                     if (_gp[c].Rho < Cfg.GasMinDensity) continue;
                     float sp = Math.Abs(_gp[c].U) + Math.Abs(_gp[c].V) + _gp[c].C * 1.5f;
                     bool nv = _gp[c].H > 1 && NextToVacuum(c, x, y);
-                    if (nv) sp = Math.Max(sp, Math.Abs(_gp[c].U) + Math.Abs(_gp[c].V) + _gp[c].C / (_gp[c].H - 1));
+                    if (nv) sp = Math.Max(sp, Math.Abs(_gp[c].U) + Math.Abs(_gp[c].V) + _gp[c].C / Math.Max(_gp[c].H - 1, EscapeMinGm1));
                     if (sp > best) { best = sp; bc = c; vac = nv; }
                 }
         }
@@ -554,9 +554,9 @@ public sealed partial class Simulation
                     }
                     if (!all || !act || _gp[c].Rho < rhoVac) continue; // trace gas does not flow on its own (see Riemann)
                     float sp = Math.Abs(_gp[c].U) + Math.Abs(_gp[c].V) + _gp[c].C * 1.5f;
-                    // a vacuum neighbour can be reached at the escape speed 2c/(gamma-1)
+                    // a vacuum neighbour can be reached at the escape speed 2c/(gamma-1) (gamma-1 floored, see EscapeMinGm1)
                     float g = _gp[c].H;
-                    if (g > 1 && NextToVacuum(c, x, y)) sp = Math.Max(sp, Math.Abs(_gp[c].U) + Math.Abs(_gp[c].V) + _gp[c].C / (g - 1));
+                    if (g > 1 && NextToVacuum(c, x, y)) sp = Math.Max(sp, Math.Abs(_gp[c].U) + Math.Abs(_gp[c].V) + _gp[c].C / Math.Max(g - 1, EscapeMinGm1));
                     if (sp > smax) smax = sp;
                 }
             if (all) _tileSmax[t] = smax;
@@ -839,6 +839,12 @@ public sealed partial class Simulation
         }
     }
 
+    /// <summary>Floor on gamma - 1 in the vacuum escape speed 2c/(gamma-1). Every real gas here has gamma - 1 of 0.157
+    /// or more (ceramic vapour), so the floor changes nothing for them. A cell that is nearly all dust with a trace of
+    /// gas has gamma just above 1: the formula then gives ~1e6 m/s for a front carrying almost no mass, and the gas
+    /// sub-step collapsed (100k sub-steps per hit). With the floor such a cell escapes at no more than 20c.</summary>
+    internal const float EscapeMinGm1 = 0.1f;
+
     private bool NextToVacuum(int c, int x, int y)
     {
         for (int d = 0; d < 8; d += 2)
@@ -1089,8 +1095,8 @@ public sealed partial class Simulation
         float sL, sR;
         // wave speeds: a trace side counts as vacuum (its own sound speed is not trusted and not in the time step)
         // (dust: a cell of pure particulate has no pressure, gamma 1 and c 0; it escapes at its own speed only)
-        if (rhoR < rv) { sL = uL - cL; sR = uL + (gL > 1 ? 2 * cL / (gL - 1) : 0); }
-        else if (rhoL < rv) { sL = uR - (gR > 1 ? 2 * cR / (gR - 1) : 0); sR = uR + cR; }
+        if (rhoR < rv) { sL = uL - cL; sR = uL + (gL > 1 ? 2 * cL / Math.Max(gL - 1, EscapeMinGm1) : 0); }
+        else if (rhoL < rv) { sL = uR - (gR > 1 ? 2 * cR / Math.Max(gR - 1, EscapeMinGm1) : 0); sR = uR + cR; }
         else
         {
             // Davis / Einfeldt estimates.

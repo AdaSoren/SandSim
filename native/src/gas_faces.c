@@ -100,8 +100,9 @@ static void riemann(fctx *F, int l, int r, float nx, float ny, float h, float ar
     }
     float sL, sR;
     /* dust: pure particulate has no pressure, gamma 1, c 0 (same guard as the C# Riemann) */
-    if (rhoR < rv) { sL = uL - cL; sR = uL + (gL > 1 ? 2 * cL / (gL - 1) : 0); }
-    else if (rhoL < rv) { sL = uR - (gR > 1 ? 2 * cR / (gR - 1) : 0); sR = uR + cR; }
+    /* gamma - 1 floored at 0.1 (EscapeMinGm1 in GasFlow.cs): nearly-pure dust has gamma just above 1 */
+    if (rhoR < rv) { sL = uL - cL; sR = uL + (gL > 1 ? 2 * cL / (gL - 1 > 0.1f ? gL - 1 : 0.1f) : 0); }
+    else if (rhoL < rv) { sL = uR - (gR > 1 ? 2 * cR / (gR - 1 > 0.1f ? gR - 1 : 0.1f) : 0); sR = uR + cR; }
     else {
         float sq = sqrtf(rhoL), sqr = sqrtf(rhoR);
         float ur = (sq * uL + sqr * uR) / (sq + sqr);
