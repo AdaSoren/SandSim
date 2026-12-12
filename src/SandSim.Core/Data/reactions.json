@@ -1,13 +1,15 @@
 {
-  "_comment": "Gas-phase reactions. Reactants and products are material names in their gas phase (a condensed fuel burns once it has boiled or pyrolysed into vapour). Per kg of fuel: 'oxidiserPerFuel' kg of oxidiser is used and 'products' kg of each product made; products must sum to 1 + oxidiserPerFuel (checked at load). 'heatOfReactionJPerKgFuel' is the lower heating value (water as vapour). A gas cell reacts while it holds both reactants and is lit: its gas is at or above 'ignitionK', a touching condensed cell is, or a flame front moving at 'flameSpeedMs' from a lit neighbour has crossed it. Burn rate: the limiting reactant is used at 'rate' per second (first order, integrated exactly).",
+  "_comment": "Gas-phase reactions. Reactants and products are material names in their gas phase (a condensed fuel burns once it has boiled or pyrolysed into vapour). Per kg of fuel: 'oxidiserPerFuel' kg of oxidiser is used and 'products' kg of each product made; products must sum to 1 + oxidiserPerFuel (checked at load). 'heatOfReactionJPerKgFuel' is the lower heating value (water as vapour). A gas cell reacts while it holds both reactants and is lit: its gas is at or above 'ignitionK', a touching condensed cell is, or a flame front moving at 'flameSpeedMs' from a lit neighbour has crossed it. Burn rate: the limiting reactant is used at 'rate' per second (first order, integrated exactly). Dust: a particulate (dust) species can be a fuel too (e.g. 'plastic_dust'): it burns as a well-stirred dust cloud with the same rules, and 'minFuelKgM3' (optional) is its lean limit (minimum explosible concentration): a cell with less fuel per m3 does not burn or pass the flame on. Products may include particulate species (soot, alias of carbon_dust).",
   "reactions": [
     {
       "name": "hydrogen-oxygen",
       "fuel": "lh2",
       "oxidiser": "lox",
       "oxidiserPerFuel": 7.9366,
-      "products": { "water": 8.9366 },
-      "heatOfReactionJPerKgFuel": 1.1996e8,
+      "products": {
+        "water": 8.9366
+      },
+      "heatOfReactionJPerKgFuel": 119960000.0,
       "ignitionK": 845,
       "rate": 500,
       "flameSpeedMs": 2.5,
@@ -17,13 +19,34 @@
       "name": "polyethylene-oxygen",
       "fuel": "plastic",
       "oxidiser": "lox",
-      "oxidiserPerFuel": 3.4219,
-      "products": { "carbon_dioxide": 3.1375, "water": 1.2844 },
-      "heatOfReactionJPerKgFuel": 4.36e7,
+      "oxidiserPerFuel": 3.3686,
+      "products": {
+        "carbon_dioxide": 3.0642,
+        "water": 1.2844,
+        "soot": 0.02
+      },
+      "heatOfReactionJPerKgFuel": 42940000.0,
       "ignitionK": 623,
       "rate": 100,
       "flameSpeedMs": 0.4,
-      "source": "(CH2)n + 1.5n O2 -> n CO2 + n H2O per CH2 unit (14.027 g/mol). Net heat of complete combustion of polyethylene 43.6 MJ/kg (Tewarson, SFPE Handbook of Fire Protection Engineering, 3rd ed., Table 3-4.14). Autoignition of polyethylene ~350 C = 623 K (Babrauskas, Ignition Handbook, 2003). Burning velocity of hydrocarbon vapour-air ~0.4 m/s (Glassman, Combustion). Rate is a model choice."
+      "source": "(CH2)n + 1.5n O2 -> n CO2 + n H2O per CH2 unit (14.027 g/mol). Net heat of complete combustion of polyethylene 43.6 MJ/kg (Tewarson, SFPE Handbook of Fire Protection Engineering, 3rd ed., Table 3-4.14). Autoignition of polyethylene ~350 C = 623 K (Babrauskas, Ignition Handbook, 2003). Burning velocity of hydrocarbon vapour-air ~0.4 m/s (Glassman, Combustion). Rate is a model choice. Soot (claude-v2-c dust job): 2% of the fuel's mass leaves as soot (smoke yield of polyethylene ~0.06 g/g in well-ventilated fires, Tewarson SFPE Handbook table 3-4.14; 0.02 here as the part that survives the flame), carbon taken from the CO2: CO2 -0.0733 (0.02 x 44.01/12.011), O2 -0.0533, heat -0.66 MJ/kg (32.8 MJ/kg carbon, NIST)."
+    },
+    {
+      "name": "polyethylene-dust-oxygen",
+      "fuel": "plastic_dust",
+      "oxidiser": "lox",
+      "oxidiserPerFuel": 3.3686,
+      "products": {
+        "carbon_dioxide": 3.0642,
+        "water": 1.2844,
+        "soot": 0.02
+      },
+      "heatOfReactionJPerKgFuel": 42940000.0,
+      "ignitionK": 713,
+      "rate": 60,
+      "flameSpeedMs": 0.4,
+      "minFuelKgM3": 0.03,
+      "source": "Polyethylene dust cloud in air: same stoichiometry, soot yield and heat as polyethylene-oxygen (the heat of combustion is the solid polymer's, Tewarson SFPE). Minimum ignition temperature of a PE dust cloud ~440 C = 713 K and minimum explosible concentration ~30 g/m3 (Eckhoff, Dust Explosions in the Process Industries, 3rd ed. 2003, table A.1; GESTIS dust-explosion database). Laminar burning velocity of organic dust clouds 0.2-0.6 m/s (Eckhoff ch. 4). Rate: model choice (fine dust burns out in ~10-20 ms)."
     }
   ]
 }

@@ -12,6 +12,9 @@ public sealed class ReactionDef
     public float OxPerFuel;
     public (int Mat, float KgPerKgFuel)[] Products = Array.Empty<(int, float)>();
     public float HeatJPerKgFuel, IgnitionK, Rate, FlameSpeedMs;
+    /// <summary>Lean limit: a cell with less fuel than this per m3 does not burn (dust clouds: the minimum explosible
+    /// concentration). 0: none.</summary>
+    public float MinFuelKgM3;
 }
 
 /// <summary>
@@ -58,6 +61,7 @@ public sealed partial class Simulation
                     IgnitionK = (float)r.GetProperty("ignitionK").GetDouble(),
                     Rate = (float)r.GetProperty("rate").GetDouble(),
                     FlameSpeedMs = r.TryGetProperty("flameSpeedMs", out var fs) ? (float)fs.GetDouble() : 0,
+                    MinFuelKgM3 = r.TryGetProperty("minFuelKgM3", out var mfz) ? (float)mfz.GetDouble() : 0,
                 };
                 var prods = new List<(int, float)>();
                 float sum = 0;
@@ -126,12 +130,13 @@ public sealed partial class Simulation
                 if (y < W.H - 1) HotMark(i + W.W, r.IgnitionK);
             }
             float kh = r.Rate * h; float frac = kh < 1e-6f ? kh : 1 - MathF.Exp(-kh);
+            float mfMin = r.MinFuelKgM3 * W.CellVolume; // lean limit (dust: minimum explosible concentration)
             float front = r.FlameSpeedMs * h / W.Cell;
             // Pass 2: burn in lit cells.
             for (int i = 0; i < n; i++)
             {
                 float mf = F[i], mo = O[i];
-                if (mf <= 0 || mo <= 0) { _flame[off + i] = 0; continue; }
+                if (mf <= 0 || mo <= 0 || mf < mfMin) { _flame[off + i] = 0; continue; }
                 if (!GasOpen(i)) continue;
                 bool lit = _hot[i] >= 2;
                 if (!lit)

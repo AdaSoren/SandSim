@@ -32,6 +32,7 @@ public class NativeParityTests
         d.Config.CContacts = c;
         d.Config.CSolve = c;
         d.Config.CHealth = c;
+        d.Config.CDust = c;
         return d;
     }
 

@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SS_ABI_VERSION 13
+#define SS_ABI_VERSION 14
 
 #if defined(_WIN32)
 #define SS_API __declspec(dllexport)
@@ -381,6 +381,26 @@ SS_API int ss_max_i16(const int16_t *v, int32_t n);
 SS_API int ss_health_grid(const ss_world *w, const ss_mats *m, const int16_t *comp, const uint8_t *bonds, const float *damage,
                           const float *gas_total, const int16_t *home_comp, const float *soften_k, int32_t nc, int32_t i0,
                           int32_t i1, ss_hagg *a);
+
+/* ------------------------------------------------------------------------------------------------ dust (ABI 14) */
+
+/* One settling sub-step of one particulate species slot over a list of n cells (Simulation.Dust.cs, DustSettleCs).
+ * Per entry: the cell, its x and y targets (-1 none), mode (bits 0-1 x target, bits 2-3 y target: 1 open gas = move,
+ * 2 condensed matter = deposit), move fractions fx, fy, potential drops phx, phy (phi_cell - phi_target), unit
+ * gravity gux, guy and settle speed w (the deposit needs the gas not to blow up faster). dm, dpx, dpy, de: per-cell
+ * scratch (zero on entry, zero on return). dep_*: per entry, deposited mass, energy and momentum (added to). wake: per
+ * entry, set to 1 when the moved mass exceeds wake_rel of the cell's gas. */
+typedef struct ss_dust_args {
+    int32_t slot, n;
+    const int32_t *cell, *tx, *ty;
+    const uint8_t *mode;
+    const float *fx, *fy, *phx, *phy, *gux, *guy, *w;
+    float *dm, *dpx, *dpy, *de;
+    float *dep_m, *dep_e, *dep_px, *dep_py;
+    uint8_t *wake;
+    float wake_rel;
+} ss_dust_args;
+SS_API int ss_dust_settle(const ss_gas *g, const ss_dust_args *a);
 
 /* ------------------------------------------------------------------------------------------------ misc */
 

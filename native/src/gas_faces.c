@@ -128,7 +128,8 @@ static void riemann(fctx *F, int l, int r, float nx, float ny, float h, float ar
         fm = mk; fn = mk * uk + pk; fe = uk * (ek + pk);
         if ((left && sL < 0) || (!left && sR > 0)) {
             float rs = rk * (sk - uk) / (sk - ssc);
-            float es = rs * (ek / rk + (ssc - uk) * (ssc + pk / (rk * (sk - uk))));
+            /* dust: sk may equal uk in float (no sound speed); rs and the term are then 0 (as the C# Riemann) */
+            float es = rs * (ek / rk + (ssc - uk) * (ssc + (sk != uk ? pk / (rk * (sk - uk)) : 0)));
             float skl = sk;
             fm += skl * (rs - rk); fn += skl * (rs * ssc - mk); fe += skl * (es - ek);
         }
@@ -155,12 +156,12 @@ static void riemann(fctx *F, int l, int r, float nx, float ny, float h, float ar
     if (r >= 0) { c->d_mx[r] -= corrR * nx; c->d_my[r] -= corrR * ny; }
     touch(c, l);
     float totL = G->total[l], totR = r >= 0 ? G->total[r] : r <= -2 ? 1 : 0;
-    float invL = totL > 0 ? 1 / totL : 0, invR = totR > 0 ? 1 / totR : 0;
+    float invL = totL > 1e-30f ? 1 / totL : 0, invR = totR > 1e-30f ? 1 / totR : 0;
     for (int s = 0; s < ns; s++) {
         const float *arr = G->rho[s];
         float al = arr[l], ar = r >= 0 ? arr[r] : r <= -2 ? amb_y(c, s, -2 - r) : 0;
         if (al == 0 && ar == 0) continue;
-        float yl = al * invL, yr = ar * invR;
+        float yl = al != 0 ? al * invL : 0, yr = ar != 0 ? ar * invR : 0; /* as the C# Riemann: 0, not 0 * inf */
         float fs = hllc_side > 0 ? fm * yl * k : hllc_side < 0 ? fm * yr * k
             : (wL * mL * yl + wR * mR * yr + wD * (rhoR * yr - rhoL * yl)) * k;
         c->d_rho[s][l] -= fs;

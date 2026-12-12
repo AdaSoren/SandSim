@@ -17,6 +17,10 @@ public sealed class SimConfig
         EventMaxParticleTimeS = 0.005f; EventEndEnergyFraction = 0; VapourMaxSpeedMs = 0; VapourMaxTempK = 0;
         DebrisFoldMassKg = 0; MaxLooseBodies = 0;
         GasFreeMolecularDensity = 0;
+        // Dust job: every fragment stays a rigid body, as in M6b (no fragment-to-dust; dust settling, fires and
+        // condensation are unchanged). The HiFi tests compare component health, and dust is not counted as part of the
+        // component it came from (a fragment body was).
+        DustMaxMassKg = 0;
         return this;
     }
 
@@ -35,6 +39,8 @@ public sealed class SimConfig
     public bool CSolve { get; set; } = true;
     /// <summary>Component health: the grid pass of AggregateComponents (frames, reports) in C (same sums).</summary>
     public bool CHealth { get; set; } = true;
+    /// <summary>Dust: the settling kernel (move toward gravity, deposit on surfaces) in C (same floats).</summary>
+    public bool CDust { get; set; } = true;
 
     public float SlabDepthM { get; set; } = 0.01f;
     public int TileCells { get; set; } = 4;
@@ -72,6 +78,19 @@ public sealed class SimConfig
     /// <summary>M6c: at most this many loose bodies move (0: no cap); the smallest under DebrisCapMaxMassKg rest first.</summary>
     public int MaxLooseBodies { get; set; } = 100;
     public float DebrisCapMaxMassKg { get; set; } = 0.1f;
+    /// <summary>Dust: a free fragment (handoff cluster) or loose body lighter than this becomes suspended dust of its
+    /// material in the gas field instead of a tiny rigid body (kg; 0: off, the old behaviour). See Simulation.Dust.cs.</summary>
+    public float DustMaxMassKg { get; set; } = 0.1f;
+    /// <summary>Dust: settling speed in still air under 1 g of dust with the density of rock (2700 kg/m3), m/s. Other
+    /// dust scales with its solid density (Stokes: speed ~ density), clamped to 0.1x..4x; a material's own
+    /// "dustSettleSpeedMs" (soot: 5 mm/s) overrides it. Speeds scale with the local gravity.</summary>
+    public float DustSettleSpeedMs { get; set; } = 0.5f;
+    /// <summary>Dust: settled dust becomes a loose rubble cell once the bed holds this fraction of a full rubble cell's mass.</summary>
+    public float DustBedFillFraction { get; set; } = 1f;
+    /// <summary>Dust: vapour of a material that boils above DustCondenseMinBoilK (metals, rock, ceramic) condenses
+    /// into dust of that material when its gas cools below the boiling point.</summary>
+    public bool DustCondense { get; set; } = true;
+    public float DustCondenseMinBoilK { get; set; } = 1000;
     /// <summary>M6c: Verlet skin of the contact neighbour list, as a fraction of particle size (0: search every sub-step).
     /// Exact: the list is rebuilt before any particle could reach a pair it does not hold. Off: in a hit the particle set
     /// or the bonds change on nearly every sub-step, so the list was never re-used (M6c measurement).</summary>

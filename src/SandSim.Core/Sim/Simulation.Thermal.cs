@@ -52,7 +52,7 @@ public sealed partial class Simulation
         return 1 / (1 / md.BoilK - MathF.Log(p / 101325) / a);
     }
 
-    private float CellT(int i) => W.Mass[i] > 0 ? Mats[W.Mat[i]].TemperatureFromE(W.Energy[i] / W.Mass[i]) : 0;
+    public float CellT(int i) => W.Mass[i] > 0 ? Mats[W.Mat[i]].TemperatureFromE(W.Energy[i] / W.Mass[i]) : 0;
 
     private float Conductivity(int i)
     {

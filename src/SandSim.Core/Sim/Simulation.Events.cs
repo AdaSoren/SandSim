@@ -126,6 +126,7 @@ public sealed partial class Simulation
         ev.ProjWidth = extent;
         var body = new Body { Id = NextBodyId++, Kind = BodyKind.Projectile, EventId = ev.Id, CellSize = s, Clock = Time };
         body.Tag = body.Id;
+        _projTags.Add(body.Tag); // its matter never becomes dust (Simulation.Dust.cs)
         body.Allocate(cells.Count);
         float tK = md.DefaultPlacementK(AmbientK);
         float mCell = massKg / cells.Count;
@@ -457,7 +458,11 @@ public sealed partial class Simulation
     {
         b.JamSteps = 0;
         BodiesUnjammed++;
-        if (ev == null && b.EventId == 0 && b.Kind != BodyKind.Projectile) { FoldBody(b); StampBody(b); return true; }
+        if (ev == null && b.EventId == 0 && b.Kind != BodyKind.Projectile)
+        {
+            if (b.Mass < Cfg.DustMaxMassKg && BodyToDust(b)) return false; // dust instead of a frozen speck (Simulation.Dust.cs)
+            FoldBody(b); StampBody(b); return true;
+        }
         float jx = c.Sx / c.Count, jy = c.Sy / c.Count;
         var evp = OwnEventNear(ev, b, jx, jy) ?? NewContactEvent(b, "jammed");
         StartParticleMode(evp, b, jx, jy);

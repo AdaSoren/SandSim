@@ -168,7 +168,7 @@ public sealed partial class Simulation
         if (pre) { _slotX[sl].MxC = corrL * nx; _slotX[sl].MyC = corrL * ny; }
         int ns = Gas.Species.Count;
         float totL = Gas.Total[l], totR = r >= 0 ? Gas.Total[r] : r <= -2 ? 1 : 0; // a ambient ghost: mass fractions
-        float invL = totL > 0 ? 1 / totL : 0, invR = totR > 0 ? 1 / totR : 0;
+        float invL = totL > 1e-30f ? 1 / totL : 0, invR = totR > 1e-30f ? 1 / totR : 0;
         int fid = FaceId(l, fl), o = fid * _spStride;
         var fsp = _faceSp;
         ulong mask = 0;
@@ -178,7 +178,7 @@ public sealed partial class Simulation
             float al = arr[l], ar = r >= 0 ? arr[r] : r <= -2 ? AmbY(s, -2 - r) : 0;
             if (al == 0 && ar == 0) continue; // species in neither cell: the scatter skips it too
             mask |= 1UL << s;
-            float yl = al * invL, yr = ar * invR;
+            float yl = al != 0 ? al * invL : 0, yr = ar != 0 ? ar * invR : 0; // as Riemann (0, not 0 * inf)
             fsp[o + s] = hllcSide > 0 ? fm * yl * k : hllcSide < 0 ? fm * yr * k
                 : (wL * mL * yl + wR * mR * yr + wD * (rhoR * yr - rhoL * yl)) * k;
         }
@@ -205,7 +205,7 @@ public sealed partial class Simulation
         Touch(l);
         SlotMain(l * 4 + fl, key, SlSpec | (dm < 0 ? SlInflow : 0), -dpx, -dpy, -de);
         float totL = Gas.Total[l], totR = Gas.Total[r];
-        float invL = totL > 0 ? 1 / totL : 0, invR = totR > 0 ? 1 / totR : 0;
+        float invL = totL > 1e-30f ? 1 / totL : 0, invR = totR > 1e-30f ? 1 / totR : 0;
         float side = b.Side[i], wL = b.WL[i], wR = b.WR[i], wD = b.WD[i], mL = b.ML[i], mR = b.MR[i];
         float rhoL = b.RhoL[i], rhoR = b.RhoR[i], fm = b.Fm[i];
         int ns = Gas.Species.Count;
@@ -218,7 +218,7 @@ public sealed partial class Simulation
             float al = arr[l], ar = arr[r];
             if (al == 0 && ar == 0) continue;
             mask |= 1UL << s;
-            float yl = al * invL, yr = ar * invR;
+            float yl = al != 0 ? al * invL : 0, yr = ar != 0 ? ar * invR : 0; // as Riemann (0, not 0 * inf)
             fsp[o + s] = side > 0 ? fm * yl * k : side < 0 ? fm * yr * k
                 : (wL * mL * yl + wR * mR * yr + wD * (rhoR * yr - rhoL * yl)) * k;
         }

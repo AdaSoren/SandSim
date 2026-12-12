@@ -12,7 +12,7 @@ namespace SandSim.Core.Native;
 /// </summary>
 public static unsafe class CNative
 {
-    public const int AbiVersion = 13;
+    public const int AbiVersion = 14;
     private const string Lib = "sandsim_c";
 
     static CNative()
@@ -105,6 +105,21 @@ public static unsafe class CNative
         public float* Total, Mx, My, En;
         public float* SpCv, SpR, SpH0;
     }
+
+    /// <summary>ss_dust_args (ABI 14): one dust settling sub-step (Simulation.Dust.cs).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct DustArgs
+    {
+        public int Slot, N;
+        public int* Cell, Tx, Ty;
+        public byte* Mode;
+        public float* Fx, Fy, Phx, Phy, Gux, Guy, W;
+        public float* Dm, Dpx, Dpy, De;
+        public float* DepM, DepE, DepPx, DepPy;
+        public byte* Wake;
+        public float WakeRel;
+    }
+    [DllImport(Lib)] public static extern int ss_dust_settle(Gas* g, DustArgs* a);
 
     [StructLayout(LayoutKind.Sequential)]
     public struct GasTiles

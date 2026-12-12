@@ -166,7 +166,8 @@ public sealed partial class Simulation
             if (star != Vector<int>.Zero)
             {
                 var rs = rk * (sk - uk) / (sk - ssc);
-                var es = rs * (ek / rk + (ssc - uk) * (ssc + pk / (rk * (sk - uk))));
+                var pt = Vector.ConditionalSelect(Vector.Equals(sk, uk), zero, pk / (rk * (sk - uk))); // dust: 0, not 0 * inf
+                var es = rs * (ek / rk + (ssc - uk) * (ssc + pt));
                 fmC = Vector.ConditionalSelect(star, fmC + sk * (rs - rk), fmC);
                 fnC = Vector.ConditionalSelect(star, fnC + sk * (rs * ssc - mk), fnC);
                 feC = Vector.ConditionalSelect(star, feC + sk * (es - ek), feC);
@@ -208,7 +209,7 @@ public sealed partial class Simulation
         float dpx = dpn * nx - dpt * ny, dpy = dpn * ny + dpt * nx;
         Touch(l);
         float totL = Gas.Total[l], totR = Gas.Total[r];
-        float invL = totL > 0 ? 1 / totL : 0, invR = totR > 0 ? 1 / totR : 0;
+        float invL = totL > 1e-30f ? 1 / totL : 0, invR = totR > 1e-30f ? 1 / totR : 0;
         float side = b.Side[i], wL = b.WL[i], wR = b.WR[i], wD = b.WD[i], mL = b.ML[i], mR = b.MR[i];
         float rhoL = b.RhoL[i], rhoR = b.RhoR[i];
         int ns = Gas.Species.Count;
@@ -217,7 +218,7 @@ public sealed partial class Simulation
             var arr = Gas.Rho[s];
             float al = arr[l], ar = arr[r];
             if (al == 0 && ar == 0) continue;
-            float yl = al * invL, yr = ar * invR;
+            float yl = al != 0 ? al * invL : 0, yr = ar != 0 ? ar * invR : 0; // as Riemann (0, not 0 * inf)
             float fs = side > 0 ? fm * yl * k : side < 0 ? fm * yr * k
                 : (wL * mL * yl + wR * mR * yr + wD * (rhoR * yr - rhoL * yl)) * k;
             _dRho[s][l] -= fs;

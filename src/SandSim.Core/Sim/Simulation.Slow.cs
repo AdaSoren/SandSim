@@ -69,6 +69,8 @@ public sealed partial class Simulation
         long k2 = System.Diagnostics.Stopwatch.GetTimestamp();
         StepChemistry((float)(tEnd - t0));
         Trace("chemistry");
+        StepDust((float)(tEnd - t0));
+        Trace("dust");
         CheckBlastLoads();
         long k3 = System.Diagnostics.Stopwatch.GetTimestamp();
         n += gn; minDt = Math.Min(minDt, gd);
@@ -92,16 +94,20 @@ public sealed partial class Simulation
         if (Cfg.DebrisFoldMassKg <= 0 && Cfg.MaxLooseBodies <= 0) return;
         List<Body>? capList = null;
         int awake = 0;
+        List<Body>? toDust = null;
         foreach (var b in Bodies)
         {
             if (b.EventId != 0 || b.Sleeping || b.Kind == BodyKind.Projectile || b.Count == 0) continue;
-            if (b.Mass < Cfg.DebrisFoldMassKg) { FoldBody(b); continue; }
+            // Dust: a body that would freeze in mid-air becomes suspended dust (Simulation.Dust.cs) when it can.
+            if (b.Mass < Cfg.DebrisFoldMassKg) { if (b.Mass < Cfg.DustMaxMassKg && DustableBody(b)) (toDust ??= new()).Add(b); else FoldBody(b); continue; }
             awake++;
             if (b.Mass < Cfg.DebrisCapMaxMassKg) (capList ??= new()).Add(b);
         }
+        if (toDust != null) foreach (var b in toDust) BodyToDust(b);
         if (Cfg.MaxLooseBodies <= 0 || awake <= Cfg.MaxLooseBodies || capList == null) return;
         capList.Sort((a, b) => a.Mass != b.Mass ? a.Mass.CompareTo(b.Mass) : a.Id.CompareTo(b.Id));
-        for (int k = 0; k < capList.Count && awake > Cfg.MaxLooseBodies; k++, awake--) FoldBody(capList[k]);
+        for (int k = 0; k < capList.Count && awake > Cfg.MaxLooseBodies; k++, awake--)
+            if (!(capList[k].Mass < Cfg.DustMaxMassKg && BodyToDust(capList[k]))) FoldBody(capList[k]);
     }
 
     private void FoldBody(Body b)

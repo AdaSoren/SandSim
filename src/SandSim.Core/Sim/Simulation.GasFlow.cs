@@ -1126,7 +1126,9 @@ public sealed partial class Simulation
             if ((left && sL < 0) || (!left && sR > 0))
             {
                 float rs = rk * (sk - uk) / (sk - ssc);
-                float es = rs * (ek / rk + (ssc - uk) * (ssc + pk / (rk * (sk - uk))));
+                // (dust: nearly pure dust has ~no pressure or sound speed and sk may equal uk in float; rs is then 0 and
+                // so is this term, not 0 * inf)
+                float es = rs * (ek / rk + (ssc - uk) * (ssc + (sk != uk ? pk / (rk * (sk - uk)) : 0)));
                 float skl = sk;
                 fm += skl * (rs - rk); fn += skl * (rs * ssc - mk); fe += skl * (es - ek);
             }
@@ -1166,13 +1168,13 @@ public sealed partial class Simulation
         if (r >= 0) { _dMx[r] -= corrR * nx; _dMy[r] -= corrR * ny; } // outward normal of R is -n
         Touch(l);
         float totL = Gas.Total[l], totR = r >= 0 ? Gas.Total[r] : r <= -2 ? 1 : 0; // a ghost: mass fractions
-        float invL = totL > 0 ? 1 / totL : 0, invR = totR > 0 ? 1 / totR : 0;
+        float invL = totL > 1e-30f ? 1 / totL : 0, invR = totR > 1e-30f ? 1 / totR : 0;
         for (int s = 0; s < ns; s++)
         {
             var arr = Gas.Rho[s];
             float al = arr[l], ar = r >= 0 ? arr[r] : r <= -2 ? AmbY(s, -2 - r) : 0;
             if (al == 0 && ar == 0) continue; // species in neither cell (M6c: hits add many species)
-            float yl = al * invL, yr = ar * invR;
+            float yl = al != 0 ? al * invL : 0, yr = ar != 0 ? ar * invR : 0; // dust: a cell of denormal total (< 1e-30 kg) gives 0, not 0 * inf
             float fs = hllcSide > 0 ? fm * yl * k : hllcSide < 0 ? fm * yr * k
                 : (wL * mL * yl + wR * mR * yr + wD * (rhoR * yr - rhoL * yl)) * k;
             _dRho[s][l] -= fs;

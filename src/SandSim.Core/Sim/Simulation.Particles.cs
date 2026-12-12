@@ -1827,6 +1827,7 @@ public sealed partial class Simulation
     private void ClusterToBody(List<int> members)
     {
         if (members.Count == 0) return;
+        if (Cfg.DustMaxMassKg > 0 && ClusterToDust(members)) { Trace("cluster->dust"); return; } // light pieces: dust (Simulation.Dust.cs)
         int ev = P.Ev[members[0]];
         float m = 0, px = 0, py = 0, cxm = 0, cym = 0, ke = 0, eint = 0;
         float smin = float.MaxValue;

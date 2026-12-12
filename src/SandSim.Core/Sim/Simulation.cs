@@ -174,6 +174,7 @@ public sealed partial class Simulation
         ClearAmbient();
         GasReset();
         ChemReset();
+        DustReset();
         Version++;
     }
 
@@ -616,6 +617,8 @@ public sealed partial class Simulation
                 if (grav) { var (cx, cy) = W.Centre(i % W.W, i / W.W); energy += g * PotentialAt(cx, cy); }
             }
         }
+        var (bedM, bedE) = BedTotals(); // settled dust not yet rubble (Simulation.Dust.cs)
+        mass += bedM; energy += bedE;
         foreach (var b in Bodies)
         {
             mass += b.Mass;
