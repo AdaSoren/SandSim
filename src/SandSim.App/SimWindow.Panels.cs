@@ -10,7 +10,9 @@ using SandSim.Core.Harness;
 public sealed partial class SimWindow
 {
     // Brush settings.
-    private int _brushMode;              // 0 material, 1 heat, 2 vacuum
+    private int _brushMode;              // 0 material, 1 heat, 2 vacuum, 3 spark
+    private int _brushPlacement = (int)PaintPlacement.Auto;
+    private static readonly string[] PlacementNames = { "Solid (anchored)", "Loose (falls / flows)", "Dust (in the air)", "Auto" };
     private int _brushMaterial = 1;
     private int _brushRadius = 3;
     private float _brushDeltaK = 100f;
@@ -173,16 +175,20 @@ public sealed partial class SimWindow
             {
                 ImGui.RadioButton("Material", ref _brushMode, 0); ImGui.SameLine();
                 ImGui.RadioButton("Add heat", ref _brushMode, 1); ImGui.SameLine();
-                ImGui.RadioButton("Vacuum", ref _brushMode, 2);
+                ImGui.RadioButton("Vacuum", ref _brushMode, 2); ImGui.SameLine();
+                ImGui.RadioButton("Spark", ref _brushMode, 3);
                 var names = MaterialNames();
                 if (names.Length > 0)
                 {
                     _brushMaterial = Math.Clamp(_brushMaterial, 0, names.Length - 1);
                     ImGui.Combo("Paint material", ref _brushMaterial, names, names.Length);
+                    ImGui.Combo("Placement", ref _brushPlacement, PlacementNames, PlacementNames.Length);
+                    if (_brushPlacement == (int)PaintPlacement.Auto && _sim.Materials.Count > 0)
+                        ImGui.TextDisabled($"Auto paints this as {_sim.ResolvePlacement(_sim.Materials[_brushMaterial].Id, PaintPlacement.Auto)}");
                 }
                 ImGui.SliderInt("Radius (cells)", ref _brushRadius, 0, 64);
                 ImGui.DragFloat("Heat dT (K)", ref _brushDeltaK, 5f, -5000f, 50000f, "%.1f");
-                ImGui.TextWrapped("Select the Brush tool, then left-drag on the view. Brush edits are booked as injected mass/energy in the audit.");
+                ImGui.TextWrapped("Select the Brush tool, then left-drag on the view. Brush edits are booked as injected mass/energy in the audit. Spark: heats the disc to the spark temperature (1400 K) and lights fuel, fuel gas and dust clouds.");
                 ImGui.EndTabItem();
             }
             ImGui.EndTabBar();
@@ -202,8 +208,10 @@ public sealed partial class SimWindow
     {
         PaintOp op = _brushMode switch
         {
-            0 => PaintOp.Material(x, y, _brushRadius, _sim.Materials.Count > 0 ? _sim.Materials[Math.Clamp(_brushMaterial, 0, _sim.Materials.Count - 1)].Id : 0),
+            0 => PaintOp.Material(x, y, _brushRadius, _sim.Materials.Count > 0 ? _sim.Materials[Math.Clamp(_brushMaterial, 0, _sim.Materials.Count - 1)].Id : 0,
+                placement: (PaintPlacement)_brushPlacement),
             1 => PaintOp.Heat(x, y, _brushRadius, _brushDeltaK),
+            3 => PaintOp.Spark(x, y, _brushRadius),
             _ => PaintOp.Vacuum(x, y, _brushRadius),
         };
         _sim.Paint(op);
