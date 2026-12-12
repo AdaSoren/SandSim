@@ -111,4 +111,39 @@ public class BrushBatchTests
         Assert.Equal(now.ReadAudit().MassKg, later.ReadAudit().MassKg);
         Assert.Equal(now.ReadAudit().EnergyJ, later.ReadAudit().EnergyJ);
     }
+    /// <summary>ReadOverlay reuses one full render per state (sandpack-speed-job): every overlay it returns, after any
+    /// paint, step or repeated read, must equal a fresh render of the live simulation.</summary>
+    [Fact, Trait("Speed", "fast")]
+    public void Cached_overlay_reads_match_a_fresh_render()
+    {
+        using var sim = SandboxTests.Tank("overlay-cache", waterTopM: 0.3);
+        int n = sim.Sim.W.N;
+        var buf = new float[n];
+        void Check(string when)
+        {
+            var fresh = new float[Simulation.OverlayCount][];
+            for (int k = 0; k < fresh.Length; k++) fresh[k] = new float[n];
+            sim.Sim.Render(0, 0, sim.Sim.W.W, sim.Sim.W.H, fresh);
+            foreach (var kind in Simulation.SupportedOverlays)
+                for (int rep = 0; rep < 2; rep++)
+                {
+                    Assert.True(sim.ReadOverlay(kind, buf));
+                    var want = fresh[Simulation.OverlaySlot(kind)];
+                    for (int i = 0; i < n; i++)
+                        Assert.True(BitConverter.SingleToInt32Bits(want[i]) == BitConverter.SingleToInt32Bits(buf[i]),
+                            $"{when}: {kind} differs at cell {i}");
+                }
+        }
+        Check("load");
+        foreach (var op in Strokes(sim))
+        {
+            sim.Paint(op);
+            Check($"after {op.Kind}");
+        }
+        for (int k = 0; k < 5; k++)
+        {
+            sim.Step(0.002);
+            Check($"after step {k}");
+        }
+    }
 }

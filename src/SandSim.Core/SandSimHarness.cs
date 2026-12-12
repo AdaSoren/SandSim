@@ -64,6 +64,7 @@ public sealed class SandSimHarness : ISimHarness
         _sim = new Simulation(_data);
         _sim.Load(s);
         CurrentSceneId = s.Id;
+        _mutations++;
     }
 
     public bool SupportsSceneSpec => true;
@@ -77,7 +78,7 @@ public sealed class SandSimHarness : ISimHarness
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { error = ex.Message; return false; }
     }
 
-    public StepResult Step(double dt) => _sim.Step(dt);
+    public StepResult Step(double dt) { _mutations++; return _sim.Step(dt); }
 
     public OverlayInfo DescribeOverlay(OverlayKind kind) => kind switch
     {
@@ -96,6 +97,14 @@ public sealed class SandSimHarness : ISimHarness
 
     private float[][]? _scratch;
 
+    // Render renders every overlay at once, so reading several overlays of one state (a snapshot reads Material, Density
+    // and the view overlay) reuses the first render. Key: the simulation, its Version and time, and a count of every
+    // mutating call through this harness; any of them changing renders again. Reading only, so results are unchanged.
+    private long _mutations;
+    private Simulation? _scratchSim;
+    private long _scratchVersion = -1, _scratchMutations = -1;
+    private double _scratchTime = double.NaN;
+
     public bool ReadOverlay(OverlayKind kind, Span<float> dest)
     {
         int k = Simulation.OverlaySlot(kind);
@@ -104,8 +113,14 @@ public sealed class SandSimHarness : ISimHarness
         {
             _scratch = new float[Simulation.OverlayCount][];
             for (int i = 0; i < _scratch.Length; i++) _scratch[i] = new float[_sim.W.N];
+            _scratchSim = null;
         }
-        _sim.Render(0, 0, _sim.W.W, _sim.W.H, _scratch);
+        if (!ReferenceEquals(_scratchSim, _sim) || _scratchVersion != _sim.Version || _scratchMutations != _mutations
+            || !_scratchTime.Equals(_sim.Time))
+        {
+            _sim.Render(0, 0, _sim.W.W, _sim.W.H, _scratch);
+            _scratchSim = _sim; _scratchVersion = _sim.Version; _scratchMutations = _mutations; _scratchTime = _sim.Time;
+        }
         _scratch[k].AsSpan(0, _sim.W.N).CopyTo(dest);
         return true;
     }
@@ -136,12 +151,12 @@ public sealed class SandSimHarness : ISimHarness
         return info;
     }
 
-    public int Paint(in PaintOp op) => _sim.Paint(op);
+    public int Paint(in PaintOp op) { _mutations++; return _sim.Paint(op); }
     public PaintPlacement ResolvePlacement(int materialId, PaintPlacement requested) => _sim.ResolvePlacement(materialId, requested);
     public GravitySpec? Gravity => _sim.Spec?.Gravity;
     public bool ReadSparkCells(List<int> dest) { _sim.ReadSparks(dest); return true; }
 
-    public bool TryLaunchEvent(EventSpec spec, out int eventId, out string? error) => _sim.TryLaunch(spec, out eventId, out error);
+    public bool TryLaunchEvent(EventSpec spec, out int eventId, out string? error) { _mutations++; return _sim.TryLaunch(spec, out eventId, out error); }
 
     public IReadOnlyList<EventStatus> Events => _sim.Events.Select(e => new EventStatus(e.Id, e.Spec.Kind, e.Spec.Name, e.State, e.T0,
         e.Active ? double.NaN : e.TEnd, e.MergedInto, e.Frames.Count > 0, !e.Active && e.Frames.Count > 0)).ToList();
@@ -156,7 +171,7 @@ public sealed class SandSimHarness : ISimHarness
 
     public bool ReadBodies(List<BodyState> dest) { _sim.ReadBodyStates(dest); return true; }
 
-    public IReadOnlyList<ComponentInfo> Components { get { _sim.FlushRebaseline(); return _sim.Components; } }
+    public IReadOnlyList<ComponentInfo> Components { get { _mutations++; _sim.FlushRebaseline(); return _sim.Components; } }
 
     public bool ReadComponentHealth(List<ComponentHealth> dest) { _sim.ReadHealth(dest); return true; }
 

@@ -23,10 +23,10 @@ public class SandboxDiag
     {
         private readonly ITestOutputHelper _o;
         private readonly string _file;
-        public Logger(ITestOutputHelper o)
+        public Logger(ITestOutputHelper o, string folder = "sandbox")
         {
             _o = o;
-            string dir = System.IO.Path.Combine(TestPaths.RepoRoot, "runner-output", "sandbox");
+            string dir = System.IO.Path.Combine(TestPaths.RepoRoot, "runner-output", folder);
             System.IO.Directory.CreateDirectory(dir);
             _file = System.IO.Path.Combine(dir, "diag.log");
         }
