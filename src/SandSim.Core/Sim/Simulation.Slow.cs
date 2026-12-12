@@ -158,6 +158,7 @@ public sealed partial class Simulation
     {
         int changed = 0;
         int r = Math.Max(0, op.RadiusCells);
+        if (_rebasePending.Count > 0 && PaintDisturbsPending(op, r)) FlushRebaseline();
         var comps = new HashSet<int>();
         var painted = new List<int>();
         for (int y = op.CenterY - r; y <= op.CenterY + r; y++)
@@ -298,7 +299,7 @@ public sealed partial class Simulation
                 if (BondRule(ka, W.Comp[i], KindOfCell(j), W.Comp[j])) W.SetBond(i, d, true);
             }
         }
-        if (comps.Count > 0) Rebaseline(comps);
+        if (comps.Count > 0) DeferRebaseline(comps); // baseline taken before it is next read (Simulation.Health.cs)
         if (changed > 0)
         {
             _topologyVersion++;
@@ -308,6 +309,43 @@ public sealed partial class Simulation
         }
         if (changed > 0) Version++;
         return changed;
+    }
+
+    /// <summary>
+    /// Would this paint change a component whose baseline is still pending, without authoring it again (so the
+    /// pending baseline must be taken first)? Looks at every cell the paint can touch, including where it can push
+    /// gas (3 cells out), and compares with the components the paint itself rebaselines.
+    /// </summary>
+    private bool PaintDisturbsPending(in PaintOp op, int r)
+    {
+        if (op.Kind == PaintKind.SetComponent) return true;
+        var authored = new HashSet<int>();
+        if (op.Kind == PaintKind.SetMaterial && op.MaterialId >= 0 && op.MaterialId < Mats.Count
+            && ResolvePlacement(op.MaterialId, op.Placement) != PaintPlacement.Dust)
+        {
+            for (int y = op.CenterY - r; y <= op.CenterY + r; y++)
+                for (int x = op.CenterX - r; x <= op.CenterX + r; x++)
+                {
+                    if (!W.InGrid(x, y)) continue;
+                    int dx = x - op.CenterX, dy = y - op.CenterY;
+                    if (dx * dx + dy * dy > r * r) continue;
+                    int i = W.Idx(x, y);
+                    if (W.TileOwner[W.TileOf(x, y)] != 0 || W.BodyAt[i] != 0) continue;
+                    int comp = op.ComponentId > 0 ? op.ComponentId : W.Comp[i] > 0 ? W.Comp[i] : Gas.HomeComp[i];
+                    if (comp > 0) authored.Add(comp);
+                }
+        }
+        int pad = r + 3;
+        for (int y = op.CenterY - pad; y <= op.CenterY + pad; y++)
+            for (int x = op.CenterX - pad; x <= op.CenterX + pad; x++)
+            {
+                if (!W.InGrid(x, y)) continue;
+                int i = W.Idx(x, y);
+                int a = W.Comp[i], b = Gas.HomeComp[i];
+                if (a > 0 && !authored.Contains(a) && _rebasePending.Contains(a)) return true;
+                if (b > 0 && !authored.Contains(b) && _rebasePending.Contains(b)) return true;
+            }
+        return false;
     }
 
     /// <summary>The placement a SetMaterial paint uses (Auto resolved). A dust (particulate) material is never an

@@ -18,6 +18,7 @@ public sealed partial class Simulation
     {
         eventId = -1;
         error = null;
+        FlushRebaseline(); // a launch may snapshot the state for replay: take pending paint baselines first
         switch (spec)
         {
             case ProjectileSpec p: return LaunchProjectile(p, out eventId, out error);

@@ -427,6 +427,7 @@ public sealed partial class Simulation
     public StepResult Step(double dt)
     {
         if (!(dt > 0) || double.IsNaN(dt)) return new StepResult { Status = StepStatus.Failed };
+        FlushRebaseline(); // painted components get their baseline before the step can damage them
         double tEnd = Time + dt;
         int subSteps = 0;
         float minDt = (float)dt;

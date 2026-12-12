@@ -163,10 +163,36 @@ public sealed partial class Simulation
         for (int i = old; i < n; i++) CompHealth[i] = 1;
     }
 
-    /// <summary>(Re)take the baseline of the given components from the current state (load, or a Paint that authors them).</summary>
-    internal void Rebaseline(IEnumerable<int> comps)
+    /// <summary>Components a Paint authored whose baseline is still to be taken (see <see cref="FlushRebaseline"/>).</summary>
+    private readonly List<int> _rebasePending = new();
+
+    /// <summary>
+    /// Brush speed: a Paint does not recount every component at once (a full-grid pass per mouse-move stroke). It notes
+    /// the components it authored, and their baseline is taken here, before anything that reads or changes it: the next
+    /// step, a health read, a launch, the component list, or a later Paint that would change a noted component
+    /// without authoring it again. So the baseline is the same as taking it right after each Paint.
+    /// </summary>
+    public void FlushRebaseline() => FlushRebaseline(null);
+
+    internal void FlushRebaseline(CompAgg? agg)
     {
-        var agg = AggregateComponents();
+        if (_rebasePending.Count == 0) return;
+        var comps = _rebasePending.ToArray();
+        _rebasePending.Clear();
+        Rebaseline(comps, agg);
+    }
+
+    /// <summary>Note components a Paint authored (baseline taken later by <see cref="FlushRebaseline"/>).</summary>
+    private void DeferRebaseline(HashSet<int> comps)
+    {
+        foreach (int c in comps)
+            if (c > 0 && !_rebasePending.Contains(c)) _rebasePending.Add(c);
+    }
+
+    /// <summary>(Re)take the baseline of the given components from the current state (load, or a Paint that authors them).</summary>
+    internal void Rebaseline(IEnumerable<int> comps, CompAgg? agg = null)
+    {
+        agg ??= AggregateComponents();
         foreach (int c in comps)
         {
             if (c <= 0) continue;
@@ -189,8 +215,9 @@ public sealed partial class Simulation
     /// <summary>Health of every component right now (updates the running minimum).</summary>
     internal void ReadHealth(List<ComponentHealth> dest)
     {
-        if (Components.Count == 0) return;
+        if (Components.Count == 0) { FlushRebaseline(); if (Components.Count == 0) return; }
         var agg = AggregateComponents();
+        FlushRebaseline(agg); // the same state: one grid pass serves both
         var hc = Data.Health;
         foreach (var info in Components)
         {

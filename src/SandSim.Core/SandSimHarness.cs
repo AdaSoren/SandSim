@@ -85,7 +85,7 @@ public sealed class SandSimHarness : ISimHarness
         OverlayKind.Temperature => new(kind, "K", false, 0, 3000, false),
         OverlayKind.Pressure => new(kind, "Pa", false, 1, 1e7, true),
         OverlayKind.Density => new(kind, "kg/m^3", false, 1e-3, 2e4, true),
-        OverlayKind.ComponentId => new(kind, "id", true, 0, Math.Max(1, _sim.Components.Count), false),
+        OverlayKind.ComponentId => new(kind, "id", true, 0, Math.Max(1, Components.Count), false),
         OverlayKind.Damage => new(kind, "0..1", false, 0, 1, false),
         OverlayKind.Speed => new(kind, "m/s", false, 0.01, 1e4, true),
         OverlayKind.ChunkDebug => new(kind, "id", true, 0, _materials.Count, false),
@@ -156,7 +156,7 @@ public sealed class SandSimHarness : ISimHarness
 
     public bool ReadBodies(List<BodyState> dest) { _sim.ReadBodyStates(dest); return true; }
 
-    public IReadOnlyList<ComponentInfo> Components => _sim.Components;
+    public IReadOnlyList<ComponentInfo> Components { get { _sim.FlushRebaseline(); return _sim.Components; } }
 
     public bool ReadComponentHealth(List<ComponentHealth> dest) { _sim.ReadHealth(dest); return true; }
 
