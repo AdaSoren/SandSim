@@ -535,6 +535,7 @@ public sealed partial class Simulation
             }
         FindContacts(h);
         Prof(6, ref q0);
+        if (UseCSolve) { SolveSubstepC(h, ref q0); goto drift; } // C core (Simulation.NativeSolve.cs)
         for (int k = 0; k < _actBonds.Count; k++) PrepareBond(_actBonds[k], h);
         Trace("gravity+contacts found");
         Prof(7, ref q0);
@@ -587,6 +588,7 @@ public sealed partial class Simulation
                 _newlyFree.Clear();
             }
         }
+        drift:
         Prof(8, ref q0);
         // Drift.
         foreach (int i in _dyn)
@@ -1427,6 +1429,8 @@ public sealed partial class Simulation
     private void PostSubstep()
     {
         // Bonds: strain to failure; molten ends let go.
+        if (UseCSolve) BondFailuresC(); // C core (Simulation.NativeSolve.cs)
+        else
         for (int n = 0; n < _actBonds.Count; n++)
         {
             int k = _actBonds[n];

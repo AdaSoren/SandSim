@@ -12,7 +12,7 @@ namespace SandSim.Core.Native;
 /// </summary>
 public static unsafe class CNative
 {
-    public const int AbiVersion = 10;
+    public const int AbiVersion = 11;
     private const string Lib = "sandsim_c";
 
     static CNative()
@@ -256,6 +256,7 @@ public static unsafe class CNative
         public float Cell, Cf, Skin, H;
     }
 
+    [DllImport(Lib)] public static extern void ss_cgrid_stats(long* o);
     [DllImport(Lib)] public static extern IntPtr ss_cgrid_new();
     [DllImport(Lib)] public static extern void ss_cgrid_free(IntPtr g);
     [DllImport(Lib)] public static extern int ss_cgrid_build(IntPtr g, CGridIn* inp, int* dyn, int nd);
@@ -269,6 +270,49 @@ public static unsafe class CNative
         protected override bool ReleaseHandle() { ss_cgrid_free(handle); return true; }
         public IntPtr Ptr => handle;
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ESolve
+    {
+        public float* X, Y, Vx, Vy, M, E, AbsX, AbsY;
+        public float* S, BondScale;
+        public byte* Flags;
+        public short* Mat;
+        public int* LastContact;
+        public int* Origin, BondSlots;
+        public int Count;
+        public int* BA, BB;
+        public byte* BAlive;
+        public float* BLOrig, BArea, BWeib;
+        public float* BCapT, BCapC, BAcc;
+        public byte* BYielded;
+        public int* PairI, PairJ;
+        public int* HeldTouch;
+        public int HeldLen, PStep;
+        public Mats* Mats;
+        public float* YieldPa, TensilePa, CompressivePa, FailureStrain, Restitution, Friction, SoftenK;
+        public float* PairYieldV;
+        public int NMat;
+        public int W, Hgt, TileSize, TilesX;
+        public float OX, OY, Cell, Depth, DiagFrac, AxialFrac;
+        public byte* RegionBonds;
+        public int* TileOwner;
+        public byte* PinSnap;
+        public float Cf, SettleSpeed, H;
+        public IntPtr Release;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ELedger
+    {
+        public double Px, Py, L;
+        public float Fpx, Fpy, Fl;
+        public int Strip;
+    }
+
+    [DllImport(Lib)] public static extern int ss_solve_pass(ESolve* c, int* bonds, int nb, int* pairs, int np, int firstIter, ELedger* led);
+    [DllImport(Lib)] public static extern int ss_prepare_bonds(ESolve* c, int* bonds, int nb, int threads);
+    [DllImport(Lib)] public static extern int ss_bond_failures(ESolve* c, int* bonds, int nb, int* outp);
 
     [DllImport(Lib)] public static extern int ss_abi_version();
     [DllImport(Lib)] public static extern IntPtr ss_build_info();

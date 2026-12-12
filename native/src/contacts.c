@@ -101,6 +101,8 @@ int ss_filter_verlet(const ss_pctx *c, const int32_t *vi, const int32_t *vj, int
 #define CG_NCLASSES 12
 
 typedef struct cg_mem { float x, y, vx, vy, s; int32_t idx; uint32_t pinned; uint32_t pad; } cg_mem;
+/* Bounds of a cell's members: position box, largest |vx| + |vy| (all members, pinned too) and largest size. */
+typedef struct cg_box { float x0, x1, y0, y1, v, s, pad0, pad1; } cg_box;
 
 struct ss_cgrid {
     ss_cgrid_in in;
@@ -116,6 +118,12 @@ struct ss_cgrid {
     int32_t *ord, *ord2;
     cg_mem *mem;            /* members in grid order */
     int64_t *cell_ix; int32_t *cell_m0;   /* ncell + 1 starts */
+    cg_box *box;                          /* per cell: member bounds (search pruning only) */
+    cg_box *rbox;                         /* per row */
+    cg_box class_box[CG_NCLASSES];
+    int64_t class_y0[CG_NCLASSES], class_y1[CG_NCLASSES]; /* row range of the class */
+    int32_t rowmap_base[CG_NCLASSES];                    /* -1: no dense row map (binary search) */
+    int32_t *rowmap; int32_t rowmap_cap;                 /* row index by (iy - class_y0), -1 empty */
     int64_t *row_iy; int32_t *row_c0;     /* nrow + 1 starts */
     int32_t ncell, nrow;
 };
@@ -125,7 +133,8 @@ ss_cgrid *ss_cgrid_new(void) { return (ss_cgrid *)calloc(1, sizeof(ss_cgrid)); }
 static void cg_release(ss_cgrid *g)
 {
     free(g->cand); free(g->cls); free(g->cx); free(g->cy); free(g->key); free(g->key2); free(g->ord); free(g->ord2);
-    free(g->mem); free(g->cell_ix); free(g->cell_m0); free(g->row_iy); free(g->row_c0);
+    free(g->rowmap); g->rowmap = NULL; g->rowmap_cap = 0;
+    free(g->box); free(g->rbox); free(g->mem); free(g->cell_ix); free(g->cell_m0); free(g->row_iy); free(g->row_c0);
 }
 
 void ss_cgrid_free(ss_cgrid *g)
@@ -144,9 +153,11 @@ static int cg_reserve(ss_cgrid *g, int n)
     g->cap = 0;
     g->cand = malloc(sizeof(int32_t) * c); g->cls = malloc(c); g->cx = malloc(8 * (size_t)c); g->cy = malloc(8 * (size_t)c);
     g->key = malloc(8 * (size_t)c); g->key2 = malloc(8 * (size_t)c); g->ord = malloc(4 * (size_t)c); g->ord2 = malloc(4 * (size_t)c);
+    g->box = malloc(sizeof(cg_box) * (size_t)c);
+    g->rbox = malloc(sizeof(cg_box) * (size_t)c);
     g->mem = malloc(sizeof(cg_mem) * (size_t)c); g->cell_ix = malloc(8 * (size_t)(c + 1)); g->cell_m0 = malloc(4 * (size_t)(c + 1));
     g->row_iy = malloc(8 * (size_t)(c + 1)); g->row_c0 = malloc(4 * (size_t)(c + 1));
-    if (!g->cand || !g->cls || !g->cx || !g->cy || !g->key || !g->key2 || !g->ord || !g->ord2 || !g->mem || !g->cell_ix ||
+    if (!g->cand || !g->cls || !g->cx || !g->cy || !g->key || !g->key2 || !g->ord || !g->ord2 || !g->mem || !g->box || !g->rbox || !g->cell_ix ||
         !g->cell_m0 || !g->row_iy || !g->row_c0)
         return -1;
     g->cap = c;
@@ -162,6 +173,32 @@ SS_INLINE int cg_class(float v)
     else if (d == 0) e = INT_MIN;
     else e = ilogb(d);
     return e < 0 ? 0 : e > CG_NCLASSES - 1 ? CG_NCLASSES - 1 : e;
+}
+
+/* a := bounds of a and b; NaN in either keeps x0 NaN (never pruned). */
+static void cg_box_merge(cg_box *a, const cg_box *b)
+{
+    if (b->x0 != b->x0) { a->x0 = NAN; return; }
+    if (b->x0 < a->x0) a->x0 = b->x0;
+    if (b->x1 > a->x1) a->x1 = b->x1;
+    if (b->y0 < a->y0) a->y0 = b->y0;
+    if (b->y1 > a->y1) a->y1 = b->y1;
+    if (b->v > a->v) a->v = b->v;
+    if (b->s > a->s) a->s = b->s;
+}
+
+/* Pruning (no effect on the result): true when no member inside box b can pass SearchPairs' distance test for
+ * particle (xi, yi, si, vi), by the box and its bounds, in double with a margin far above float rounding. NaN or
+ * infinite bounds fail the comparison and the box is scanned. */
+SS_INLINE int cg_far(const cg_box *b, float xi, float yi, float si, float vi, float cf, float skin, float h)
+{
+    double gx = (double)b->x0 - xi, gx2 = (double)xi - b->x1, gy = (double)b->y0 - yi, gy2 = (double)yi - b->y1;
+    if (gx2 > gx) gx = gx2;
+    if (gy2 > gy) gy = gy2;
+    if (gx < 0) gx = 0;
+    if (gy < 0) gy = 0;
+    double lm = (0.5 * ((double)si + b->s) * cf + (double)skin * ((double)si + b->s) + ((double)vi + b->v) * h) * 1.001 + 1e-9;
+    return gx * gx + gy * gy > lm * lm;
 }
 
 int ss_cgrid_build(ss_cgrid *g, const ss_cgrid_in *in, const int32_t *dyn, int32_t nd)
@@ -250,23 +287,75 @@ int ss_cgrid_build(ss_cgrid *g, const ss_cgrid_in *in, const int32_t *dyn, int32
         int newrow = k != lastk || iy != lasty;
         if (k != lastk) { if (lastk >= 0) g->class_row1[lastk] = nrow; g->class_row0[k] = nrow; }
         if (newrow) { g->row_iy[nrow] = iy; g->row_c0[nrow] = ncell; nrow++; }
-        if (newrow || ix != lastx) { g->cell_ix[ncell] = ix; g->cell_m0[ncell] = q; ncell++; }
+        float va = fabsf(m->vx) + fabsf(m->vy);
+        if (newrow || ix != lastx) {
+            g->cell_ix[ncell] = ix; g->cell_m0[ncell] = q;
+            cg_box *b = &g->box[ncell];
+            b->x0 = b->x1 = m->x; b->y0 = b->y1 = m->y; b->v = va; b->s = m->s;
+            ncell++;
+        } else {
+            cg_box *b = &g->box[ncell - 1];
+            if (m->x < b->x0) b->x0 = m->x;
+            if (m->x > b->x1) b->x1 = m->x;
+            if (m->y < b->y0) b->y0 = m->y;
+            if (m->y > b->y1) b->y1 = m->y;
+            if (va > b->v) b->v = va;
+            if (m->s > b->s) b->s = m->s;
+        }
+        if (!isfinite(m->x) || !isfinite(m->y) || !isfinite(va) || !isfinite(m->s)) g->box[ncell - 1].x0 = NAN; /* never pruned */
         lastk = k; lastx = ix; lasty = iy;
     }
     g->class_row1[lastk] = nrow;
     g->cell_m0[ncell] = nc;
     g->row_c0[nrow] = ncell;
     g->ncell = ncell; g->nrow = nrow;
+    for (int r = 0; r < nrow; r++) {
+        g->rbox[r] = g->box[g->row_c0[r]];
+        for (int q = g->row_c0[r] + 1; q < g->row_c0[r + 1]; q++) cg_box_merge(&g->rbox[r], &g->box[q]);
+    }
+    /* Dense row maps (O(1) row lookup) while they stay small. */
+    int64_t need = 0;
+    for (int k = 0; k < CG_NCLASSES; k++) {
+        g->rowmap_base[k] = -1;
+        if (g->class_count[k] == 0) continue;
+        g->class_y0[k] = mny[k]; g->class_y1[k] = mxy[k];
+        int64_t span = mxy[k] - mny[k] + 1;
+        if (need + span <= (1 << 22)) { g->rowmap_base[k] = (int32_t)need; need += span; }
+    }
+    if (need > g->rowmap_cap) {
+        free(g->rowmap);
+        int32_t nc2 = (int32_t)(need > 2 * (int64_t)g->rowmap_cap ? need : 2 * (int64_t)g->rowmap_cap);
+        g->rowmap = malloc(sizeof(int32_t) * (size_t)nc2);
+        if (!g->rowmap) { g->rowmap_cap = 0; return -1; }
+        g->rowmap_cap = nc2;
+    }
+    for (int k = 0; k < CG_NCLASSES; k++) {
+        if (g->rowmap_base[k] < 0) continue;
+        int32_t *rm = g->rowmap + g->rowmap_base[k];
+        int64_t span = g->class_y1[k] - g->class_y0[k] + 1;
+        for (int64_t t = 0; t < span; t++) rm[t] = -1;
+        for (int r = g->class_row0[k]; r < g->class_row1[k]; r++) rm[g->row_iy[r] - g->class_y0[k]] = r;
+    }
+    for (int k = 0; k < CG_NCLASSES; k++) {
+        if (g->class_count[k] == 0) continue;
+        g->class_box[k] = g->rbox[g->class_row0[k]];
+        for (int r = g->class_row0[k] + 1; r < g->class_row1[k]; r++) cg_box_merge(&g->class_box[k], &g->rbox[r]);
+    }
     return nc;
 }
 
 SS_INLINE int cg_lower64(const int64_t *a, int lo, int hi, int64_t v)
 {
-    while (lo < hi) {
-        int mid = (lo + hi) >> 1;
-        if (a[mid] < v) lo = mid + 1; else hi = mid;
+    /* branchless lower bound: first index in [lo, hi) with a[index] >= v (hi if none) */
+    int n = hi - lo;
+    if (n <= 0) return lo;
+    const int64_t *base = a + lo;
+    while (n > 1) {
+        int half = n >> 1;
+        base = base[half] < v ? base + half : base;
+        n -= half;
     }
-    return lo;
+    return (int)(base - a) + (*base < v);
 }
 
 SS_INLINE int cg_bonded(const ss_cgrid_in *c, int i, int j)
@@ -280,12 +369,19 @@ SS_INLINE int cg_bonded(const ss_cgrid_in *c, int i, int j)
     return 0;
 }
 
+#include <time.h>
+static int64_t cg_stats[8];
+SS_INLINE int64_t cg_cpu_ns(void) { struct timespec t; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec; }
+SS_INLINE int64_t cg_wall_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec; }
+void ss_cgrid_stats(int64_t *out) { for (int k = 0; k < 8; k++) out[k] = __atomic_load_n(&cg_stats[k], __ATOMIC_RELAXED); }
+
 int ss_cgrid_search(const ss_cgrid *g, const int32_t *dyn, int32_t n, int32_t *oi, int32_t *oj, int32_t cap)
 {
     if (!g || (!dyn && n > 0)) return -1;
     const ss_cgrid_in *c = &g->in;
     const float cf = c->cf, skin = c->skin, h = c->h;
     int cnt = 0;
+    int64_t st_cls = 0, st_rows = 0, st_cells = 0, st_mem = 0, st_dist = 0, cpu0 = cg_cpu_ns(), wall0 = cg_wall_ns();
     if (g->nrow == 0) return 0;
     for (int q = 0; q < n; q++) {
         int i = dyn[q];
@@ -305,18 +401,31 @@ int ss_cgrid_search(const ss_cgrid *g, const int32_t *dyn, int32_t n, int32_t *o
         }
         for (int k = 0; k < CG_NCLASSES; k++) {
             if (g->class_count[k] == 0) continue;
+            if (cg_far(&g->class_box[k], xi, yi, si, vi, cf, skin, h)) continue;
+            st_cls++;
             float hc = g->class_h[k];
             float rq = 0.5f * (si + hc) * cf + skin * (si + hc) + (vi + g->class_v[k]) * h;
             int r = (int)ceilf(rq / hc);
             int64_t cx = (int64_t)floorf(xi / hc), cy = (int64_t)floorf(yi / hc);
             int64_t y0 = cy - r, y1 = cy + r, x0 = cx - r, x1 = cx + r;
             int r1 = g->class_row1[k];
-            for (int row = cg_lower64(g->row_iy, g->class_row0[k], r1, y0); row < r1 && g->row_iy[row] <= y1; row++) {
+            int64_t ya = y0 > g->class_y0[k] ? y0 : g->class_y0[k], yb = y1 < g->class_y1[k] ? y1 : g->class_y1[k];
+            const int32_t *rm = g->rowmap_base[k] >= 0 ? g->rowmap + g->rowmap_base[k] - g->class_y0[k] : NULL;
+            int rowb = rm ? 0 : cg_lower64(g->row_iy, g->class_row0[k], r1, y0);
+            for (int64_t yy = ya; yy <= yb; yy++) {
+                int row;
+                if (rm) { row = rm[yy]; if (row < 0) continue; }
+                else { if (rowb >= r1 || g->row_iy[rowb] > y1) break; row = rowb++; yy = g->row_iy[row]; }
+                st_rows++;
+                if (cg_far(&g->rbox[row], xi, yi, si, vi, cf, skin, h)) continue;
                 int ce = g->row_c0[row + 1];
                 for (int cell = cg_lower64(g->cell_ix, g->row_c0[row], ce, x0); cell < ce && g->cell_ix[cell] <= x1; cell++) {
+                    st_cells++;
+                    if (cg_far(&g->box[cell], xi, yi, si, vi, cf, skin, h)) continue;
                     int me = g->cell_m0[cell + 1];
                     for (int mq = g->cell_m0[cell]; mq < me; mq++) {
                         const cg_mem *m = &g->mem[mq];
+                        st_mem++;
                         int j = m->idx;
                         if (j == i) continue;
                         if (!m->pinned && j < i) continue;
@@ -325,6 +434,7 @@ int ss_cgrid_search(const ss_cgrid *g, const int32_t *dyn, int32_t n, int32_t *o
                         float vrel = fabsf(m->vx - vxi) + fabsf(m->vy - vyi);
                         float lim = rc + skin * (si + m->s) + vrel * h;
                         if (dx * dx + dy * dy >= lim * lim) continue;
+                        st_dist++;
                         int bonded = 0;
                         for (int b = 0; b < np; b++) bonded |= partner[b] == j;
                         if (bonded) continue;
@@ -335,5 +445,9 @@ int ss_cgrid_search(const ss_cgrid *g, const int32_t *dyn, int32_t n, int32_t *o
             }
         }
     }
+    __atomic_fetch_add(&cg_stats[0], st_cls, __ATOMIC_RELAXED); __atomic_fetch_add(&cg_stats[1], st_rows, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&cg_stats[2], st_cells, __ATOMIC_RELAXED); __atomic_fetch_add(&cg_stats[3], st_mem, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&cg_stats[4], st_dist, __ATOMIC_RELAXED); __atomic_fetch_add(&cg_stats[5], (int64_t)n, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&cg_stats[6], cg_cpu_ns() - cpu0, __ATOMIC_RELAXED); __atomic_fetch_add(&cg_stats[7], cg_wall_ns() - wall0, __ATOMIC_RELAXED);
     return cnt;
 }

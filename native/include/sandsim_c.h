@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SS_ABI_VERSION 10
+#define SS_ABI_VERSION 11
 
 #if defined(_WIN32)
 #define SS_API __declspec(dllexport)
@@ -292,7 +292,59 @@ SS_API void ss_cgrid_free(ss_cgrid *g);
  * more than 2^27 cells (the caller then takes the hash path). in must stay valid through the searches. */
 SS_API int ss_cgrid_build(ss_cgrid *g, const ss_cgrid_in *in, const int32_t *dyn, int32_t nd);
 /* SearchPairs for dyn[0..n) on the built grid: same return convention as ss_search_pairs. */
+/* Diagnostics: class windows, rows, cells, member tests, distance passes, particles searched (process totals). */
+SS_API void ss_cgrid_stats(int64_t *out);
 SS_API int ss_cgrid_search(const ss_cgrid *g, const int32_t *dyn, int32_t n, int32_t *oi, int32_t *oj, int32_t cap);
+
+/* ------------------------------------------------------------------------------------------------ event solver */
+
+enum { SS_PF_LIQUID = 2, SS_PF_ASLEEP = 64 };
+
+/* TryRelease in C#: called by the C solve when a pinned end is asleep or its hold (HoldCapacity, computed in C) is
+ * exceeded; it runs the C# TryRelease (wake, release, newly-free lists) on the calling thread. Returns 1 if released. */
+typedef int32_t (*ss_release_fn)(int32_t i, float jx, float jy);
+
+/* Event-solver state (Simulation.Particles.cs): particle and bond arrays, materials, the region for HoldCapacity. */
+typedef struct ss_esolve {
+    float *x, *y, *vx, *vy, *m, *e, *absx, *absy;
+    const float *s, *bond_scale;
+    uint8_t *flags;
+    const int16_t *mat;
+    int32_t *last_contact;
+    const int32_t *origin, *bond_slots;
+    int32_t count;                          /* P.Count */
+    const int32_t *b_a, *b_b;
+    const uint8_t *b_alive;
+    const float *b_lorig, *b_area, *b_weib;
+    float *b_cap_t, *b_cap_c, *b_acc;
+    uint8_t *b_yielded;
+    const int32_t *pair_i, *pair_j;
+    int32_t *held_touch;
+    int32_t held_len, pstep;
+    const ss_mats *mats;                    /* temperature from energy */
+    const float *yield_pa, *tensile_pa, *compressive_pa, *failure_strain, *restitution, *friction, *soften_k;
+    const float *pair_yield_v;              /* nmat x nmat (Simulation.PairYieldVelocity) */
+    int32_t nmat;
+    int32_t w, hgt, tile_size, tiles_x;
+    float ox, oy, cell, depth, diag_frac, axial_frac;
+    const uint8_t *region_bonds;            /* per cell */
+    const int32_t *tile_owner;
+    const uint8_t *pin_snap;                /* strips: pinned flags at the partition */
+    float cf, settle_speed, h;
+    ss_release_fn release;
+} ss_esolve;
+
+/* Ledger of ApplyPair on pinned ends: the anchor (double, serial) or a strip's (float). */
+typedef struct ss_eledger { double px, py, l; float fpx, fpy, fl; int32_t strip; } ss_eledger;
+
+/* SolveBond over bonds[0..nb) then SolveContact over the pairs pairs[0..np) (indices into pair_i/pair_j; NULL: 0..np).
+ * strip != 0: in a parallel strip (pin snapshot, float ledger). */
+SS_API int ss_solve_pass(const ss_esolve *c, const int32_t *bonds, int32_t nb, const int32_t *pairs, int32_t np,
+                         int32_t first_iter, ss_eledger *led);
+/* PrepareBond for bonds[0..nb), in parallel when threads > 1 (each bond writes only its own slots). */
+SS_API int ss_prepare_bonds(const ss_esolve *c, const int32_t *bonds, int32_t nb, int32_t threads);
+/* PostSubstep's bond test: the failing bonds of bonds[0..nb), in order, into out; returns the count. */
+SS_API int ss_bond_failures(const ss_esolve *c, const int32_t *bonds, int32_t nb, int32_t *out);
 
 /* ------------------------------------------------------------------------------------------------ misc */
 

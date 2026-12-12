@@ -30,6 +30,7 @@ public class NativeParityTests
         d.Config.CLoose = c;
         d.Config.CGas = c;
         d.Config.CContacts = c;
+        d.Config.CSolve = c;
         return d;
     }
 
@@ -68,6 +69,7 @@ public class NativeParityTests
         _log.WriteLine($"{rel} {maxT}s: C {a} ({na} C kernel steps, {ha.Sim.CContactCalls} contact searches), C# {b}; thermal lost {ha.Sim.LostEnergy:E6} vs {hb.Sim.LostEnergy:E6}");
         Assert.True(na > 0, "the C kernels never ran");
         if (contacts) Assert.True(ha.Sim.CContactCalls > 0, "the C contact search never ran");
+        if (contacts) Assert.True(ha.Sim.CSolveSubsteps > 0, "the C event solve never ran");
         Assert.Equal(0, nb);
         Assert.Equal(b, a);
         ha.Dispose(); hb.Dispose();

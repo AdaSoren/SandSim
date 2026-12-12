@@ -534,8 +534,10 @@ public sealed unsafe partial class Simulation
                 while (true)
                 {
                     int cap = _ncpI[k].Length, cnt;
+                    long tc = SimProf.Now();
                     fixed (int* oi = _ncpI[k], oj = _ncpJ[k])
                         cnt = CNative.ss_cgrid_search(gp, (int*)dp + a, b - a, oi, oj, cap);
+                    SimProf.Add(27, tc);
                     if (cnt < 0) throw new InvalidOperationException("ss_cgrid_search failed");
                     if (cnt <= cap) { _ncpCount[k] = cnt; return; }
                     int ncap = Math.Max(cnt, 2 * cap);
