@@ -480,6 +480,7 @@ public class M3Tests
     /// (11 min for the cut case); the compact bay of <see cref="CargoBayScene"/> checks the same strap-hold rule and
     /// venting drag. E4_T (s) sets the longest run time.
     /// </summary>
+    [Trait("Speed", "slow")] // ~5 s each alone, 6-10 s in the full fast set
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
