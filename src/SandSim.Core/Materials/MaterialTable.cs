@@ -31,6 +31,18 @@ public sealed class MaterialDef
     public float GranularPacking = 0.6f, AngleOfReposeDeg = 35;
     public float? PaintTemperatureK;
     public bool Oxidiser, Fuel;
+    /// <summary>Dust / smoke: a particulate species of the gas field (fine solid grains carried by the gas). It has mass,
+    /// momentum and heat capacity (CvGas = the source's solid cp, energy referenced like the solid: e = cp T) but no
+    /// gas pressure (GasR = 0). Particulate materials are generated at load, one per source material that is solid at
+    /// room temperature ("rock_dust", ...); they are never cell materials (settled dust becomes the source material).</summary>
+    public bool Particulate;
+    /// <summary>For a particulate material: the material it is dust of. Otherwise 0.</summary>
+    public int DustSource;
+    /// <summary>For a source material: the id of its dust material, -1 if it has none.</summary>
+    public int DustId = -1;
+    /// <summary>Settling speed of the dust in still air under 1 g (m/s); 0: from SimConfig.DustSettleSpeedMs scaled by
+    /// density. From the source's "dustSettleSpeedMs".</summary>
+    public float SettleSpeedMs;
 
     // Derived energies (J/kg).
     public float EMeltStart => CpSolid * MeltK;
@@ -38,8 +50,9 @@ public sealed class MaterialDef
     public float EBoilStart => EMeltEnd + CpLiquid * (BoilK - MeltK);
     public float EBoilEnd => EBoilStart + LatentVapour;
     /// <summary>Gas internal energy is GasH0 + CvGas * T (J/kg).</summary>
-    public float GasH0 => EBoilEnd - CvGas * BoilK;
-    public float GasR => 8.314462618f / MolarMass;
+    public float GasH0 => Particulate ? 0 : EBoilEnd - CvGas * BoilK;
+    /// <summary>Specific gas constant (J/kg K); 0 for particulate dust (no pressure).</summary>
+    public float GasR => Particulate ? 0 : 8.314462618f / MolarMass;
     public float Gamma => (CvGas + GasR) / CvGas;
 
     /// <summary>Temperature of condensed matter (or vapour beyond EBoilEnd) with specific internal energy e.</summary>
@@ -93,6 +106,17 @@ public sealed class MaterialDef
         return ambientK;
     }
 
+    /// <summary>The particulate (dust) material made from this one: same numbers, gas heat capacity = solid cp, no gas
+    /// pressure, same colour.</summary>
+    internal MaterialDef CloneAsDust(int id)
+    {
+        var d = (MaterialDef)MemberwiseClone();
+        d.Id = id; d.Name = Name + "_dust"; d.Aliases = Array.Empty<string>();
+        d.Particulate = true; d.DustSource = Id; d.DustId = -1;
+        d.CvGas = CpSolid; d.Oxidiser = false; d.PaintTemperatureK = null;
+        return d;
+    }
+
     /// <summary>True if at temperature T this pure material is a gas.</summary>
     public bool IsGasAt(float t) => GasMixture != null || t >= BoilK;
 }
@@ -100,6 +124,8 @@ public sealed class MaterialDef
 /// <summary>Material table loaded from JSON. Id 0 is vacuum.</summary>
 public sealed class MaterialTable
 {
+    /// <summary>Materials melting above this (K) get a dust material ("name_dust").</summary>
+    public const float DustMinMeltK = 300;
     private readonly List<MaterialDef> _list = new();
     private readonly Dictionary<string, int> _byName = new(StringComparer.OrdinalIgnoreCase);
 
@@ -123,6 +149,8 @@ public sealed class MaterialTable
         using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
         var mats = doc.RootElement.GetProperty("materials");
         var pendingMix = new List<(MaterialDef Def, JsonElement Mix)>();
+        List<(MaterialDef, string)>? dustAliases = null;
+        HashSet<MaterialDef>? noDust = null;
         // Vacuum first, whatever its position in the file.
         var vac = new MaterialDef { Id = 0, Name = "vacuum", IsVacuum = true };
         t._list.Add(vac);
@@ -172,6 +200,10 @@ public sealed class MaterialTable
                 foreach (var x in al.EnumerateArray()) if (x.GetString() is string s) a.Add(s);
                 d.Aliases = a.ToArray();
             }
+            d.SettleSpeedMs = Num(m, "dustSettleSpeedMs", 0);
+            if (m.TryGetProperty("dustAliases", out var da) && da.ValueKind == JsonValueKind.Array)
+                foreach (var x in da.EnumerateArray()) if (x.GetString() is string s) (dustAliases ??= new()).Add((d, s));
+            if (m.TryGetProperty("dust", out var dz) && dz.ValueKind == JsonValueKind.False) (noDust ??= new()).Add(d);
             if (m.TryGetProperty("gasMixture", out var mix) && mix.ValueKind == JsonValueKind.Object) pendingMix.Add((d, mix));
             t._list.Add(d);
             t._byName[name] = d.Id;
@@ -196,6 +228,21 @@ public sealed class MaterialTable
             foreach (var (sid, f) in d.GasMixture) { cv += f * t[sid].CvGas; invM += f / t[sid].MolarMass; }
             d.CvGas = cv; d.MolarMass = 1 / invM; d.MeltK = 0; d.BoilK = 0; d.Density = 1.2f;
         }
+        // Dust: one particulate material per pure material that is solid at room temperature (melts above
+        // DustMinMeltK), appended after the file's materials so their ids do not move. "dust": false opts out.
+        int nFile = t._list.Count;
+        for (int id = 1; id < nFile; id++)
+        {
+            var src = t._list[id];
+            if (src.GasMixture != null || src.MeltK < DustMinMeltK || (noDust != null && noDust.Contains(src))) continue;
+            var d = src.CloneAsDust(t._list.Count);
+            t._list.Add(d);
+            if (!t._byName.TryAdd(d.Name, d.Id)) throw new JsonException($"dust material name '{d.Name}' is taken");
+            src.DustId = d.Id;
+        }
+        if (dustAliases != null)
+            foreach (var (src, a) in dustAliases)
+                if (src.DustId > 0 && !t._byName.TryAdd(a, src.DustId)) throw new JsonException($"dust alias '{a}' is taken");
         return t;
     }
 

@@ -1088,8 +1088,9 @@ public sealed partial class Simulation
         }
         float sL, sR;
         // wave speeds: a trace side counts as vacuum (its own sound speed is not trusted and not in the time step)
-        if (rhoR < rv) { sL = uL - cL; sR = uL + 2 * cL / (gL - 1); }
-        else if (rhoL < rv) { sL = uR - 2 * cR / (gR - 1); sR = uR + cR; }
+        // (dust: a cell of pure particulate has no pressure, gamma 1 and c 0; it escapes at its own speed only)
+        if (rhoR < rv) { sL = uL - cL; sR = uL + (gL > 1 ? 2 * cL / (gL - 1) : 0); }
+        else if (rhoL < rv) { sL = uR - (gR > 1 ? 2 * cR / (gR - 1) : 0); sR = uR + cR; }
         else
         {
             // Davis / Einfeldt estimates.

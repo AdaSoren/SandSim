@@ -99,8 +99,9 @@ static void riemann(fctx *F, int l, int r, float nx, float ny, float h, float ar
         }
     }
     float sL, sR;
-    if (rhoR < rv) { sL = uL - cL; sR = uL + 2 * cL / (gL - 1); }
-    else if (rhoL < rv) { sL = uR - 2 * cR / (gR - 1); sR = uR + cR; }
+    /* dust: pure particulate has no pressure, gamma 1, c 0 (same guard as the C# Riemann) */
+    if (rhoR < rv) { sL = uL - cL; sR = uL + (gL > 1 ? 2 * cL / (gL - 1) : 0); }
+    else if (rhoL < rv) { sL = uR - (gR > 1 ? 2 * cR / (gR - 1) : 0); sR = uR + cR; }
     else {
         float sq = sqrtf(rhoL), sqr = sqrtf(rhoR);
         float ur = (sq * uL + sqr * uR) / (sq + sqr);

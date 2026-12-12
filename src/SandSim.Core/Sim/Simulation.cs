@@ -180,6 +180,7 @@ public sealed partial class Simulation
     /// <summary>Put condensed matter of material m at temperature T into an empty cell.</summary>
     internal void PlaceCondensed(int i, int m, float tK, short comp, BondKind bond, out BondKind effectiveBond)
     {
+        if (Mats[m].Particulate) m = Mats[m].DustSource; // dust painted as a cell is its source material
         var md = Mats[m];
         effectiveBond = bond;
         if (md.GasMixture != null || tK >= md.BoilK)
