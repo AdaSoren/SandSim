@@ -376,6 +376,50 @@ public sealed partial class Simulation
         if (comp > 0 && comp < CompBrokenBondWeight.Length) CompBrokenBondWeight[comp] += w;
     }
 
+    /// <summary>Scene load: each gas cell touching a liquid surface gets the liquid's vapour at its saturation pressure
+    /// (at the gas temperature), with the other species scaled down so the total pressure and the temperature stay as
+    /// loaded. The cell is then in balance with the liquid (SurfaceExchange does nothing) as long as both are at the same
+    /// temperature. Skipped where the vapour pressure is over half the gas pressure (near boiling).</summary>
+    private void SaturateLiquidSurfaces()
+    {
+        float v = W.CellVolume;
+        for (int i = 0; i < W.N; i++)
+        {
+            if (W.Kind[i] != CellKind.Liquid || W.Mass[i] <= 0) continue;
+            var md = Mats[W.Mat[i]];
+            if (md.LatentVapour <= 0 || md.MolarMass <= 0 || md.GasR <= 0) continue;
+            int x = i % W.W, y = i / W.W;
+            for (int d = 0; d < 8; d += 2)
+            {
+                int nx = x + World.DX[d], ny = y + World.DY[d];
+                if (!W.InGrid(nx, ny)) continue;
+                int j = W.Idx(nx, ny);
+                if (W.Kind[j] != CellKind.Empty || Gas.Total[j] <= 0) continue;
+                float tg = GasTemperature(j), p = GasPressure(j);
+                if (!(tg > 0) || !(p > 0)) continue;
+                float ps = Psat(md, tg);
+                int slot = Gas.Slot(W.Mat[i]);
+                if (_dRho.Count < Gas.Species.Count) _dRho.Add(new float[W.N]);
+                float pv = Gas.Rho[slot][j] * md.GasR * tg / v;
+                if (pv >= ps || ps > 0.5f * p) continue;
+                float f = (p - ps) / (p - pv); // scale of the other species' partial pressures
+                float tot0 = Gas.Total[j], tot = 0, en = 0;
+                for (int s = 0; s < Gas.Species.Count; s++)
+                {
+                    if (s == slot) Gas.Rho[s][j] = ps * v / (md.GasR * tg);
+                    else Gas.Rho[s][j] *= f;
+                    float ms = Gas.Rho[s][j];
+                    if (ms <= 0) continue;
+                    tot += ms; en += ms * Mats[Gas.Species[s]].GasEFromT(tg);
+                }
+                float k = tot / tot0;
+                Gas.Mx[j] *= k; Gas.My[j] *= k;
+                Gas.Total[j] = tot;
+                Gas.En[j] = en + 0.5f * (Gas.Mx[j] * Gas.Mx[j] + Gas.My[j] * Gas.My[j]) / tot;
+            }
+        }
+    }
+
     /// <summary>Evaporation into, or condensation from, the neighbouring gas cells until the vapour partial pressure
     /// reaches the saturation pressure of the cell's temperature. Latent heat comes from the cell.</summary>
     private void SurfaceExchange(int i)

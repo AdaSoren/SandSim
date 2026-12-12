@@ -127,6 +127,7 @@ public sealed partial class Simulation
                 Gas.HomeComp[i] = (short)r.GasComponent[i];
             }
         }
+        if (Cfg.SaturateLiquidSurfacesAtLoad) SaturateLiquidSurfaces();
         // Bonds by the shared rule (Paint uses the same rule, brief B7).
         for (int y = 0; y < W.H; y++)
             for (int x = 0; x < W.W; x++)

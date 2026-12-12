@@ -93,6 +93,11 @@ public sealed class SimConfig
     /// <summary>Spark tool (PaintKind.Spark): temperature the spark brings gas and fuel up to, K. Above the ignition
     /// temperature of every reaction in reactions.json.</summary>
     public float SparkTemperatureK { get; set; } = 1400;
+    /// <summary>At scene load, the gas touching a liquid surface (a lake, a tank) starts saturated with the liquid's
+    /// vapour at the same total pressure and temperature, so nothing evaporates at rest. Off: dry air over water
+    /// takes its vapour in the first step, a 2 % pressure kick that sends sound waves through the whole atmosphere
+    /// and keeps it awake (planet-city-atmosphere with its lake: 12 -> 440 ms/step).</summary>
+    public bool SaturateLiquidSurfacesAtLoad { get; set; } = true;
     public float DustCondenseMinBoilK { get; set; } = 1000;
     /// <summary>M6c: Verlet skin of the contact neighbour list, as a fraction of particle size (0: search every sub-step).
     /// Exact: the list is rebuilt before any particle could reach a pair it does not hold. Off: in a hit the particle set
