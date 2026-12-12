@@ -295,6 +295,7 @@ public sealed unsafe partial class Simulation
             else { i = nextC; k++; if (nextE == nextC) extra.Remove(nextE); }
             if (W.Mass[i] <= 0) continue;
             var md = Mats[W.Mat[i]];
+            if (md.CharFraction > 0) { Pyrolyse(i); continue; } // wood: chars instead of melting (Simulation.Fuels.cs)
             float e = W.Energy[i] / W.Mass[i];
             float lf = md.LiquidFraction(e);
             if (W.Kind[i] == CellKind.Solid && lf >= 0.5f) Melt(i);

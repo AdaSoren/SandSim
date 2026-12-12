@@ -247,6 +247,8 @@ public sealed partial class Simulation
                             // A spark lights fuel; it does not melt a steel wall: other matter stops short of melting.
                             float tc = md.Fuel ? tS : Math.Min(tS, md.MeltK - 1);
                             float e1 = W.Mass[i] * md.CondensedEFromT(tc);
+                            // a charring fuel (wood) gets just enough to pyrolyse: its gas lights in the hot spark
+                            if (md.CharFraction > 0) e1 = Math.Max(e1, W.Mass[i] * PyrolysisEnergyPerKg(md) * 1.001f);
                             if (e1 > W.Energy[i]) { W.Energy[i] = e1; W.PeakT[i] = Math.Max(W.PeakT[i], md.TemperatureFromE(e1 / W.Mass[i])); }
                         }
                         if (Gas.Total[i] > 0)
@@ -283,6 +285,7 @@ public sealed partial class Simulation
         // New solids bond by the same rule as scene load (brief B7): structure / strap cells bond to their neighbours.
         foreach (int i in painted)
         {
+            NoteCharCell(i); // painted char (carbon) can burn
             if (W.Kind[i] != CellKind.Solid) continue;
             int x = i % W.W, y = i / W.W;
             var ka = KindOfCell(i);

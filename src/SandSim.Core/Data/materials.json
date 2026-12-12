@@ -166,6 +166,33 @@
       "soundSpeed": 5400, "liquidSoundSpeed": 2500, "yieldPa": 40e6, "tensilePa": 40e6, "compressivePa": 1000e6, "failureStrain": 0.0006, "weibullModulus": 7,
       "restitution": 0.6, "friction": 0.5, "softenStartK": 800, "laserAbsorptivity": 0.1,
       "granularPacking": 0.6, "angleOfReposeDeg": 35
+    },
+    {
+      "name": "rp1",
+      "aliases": ["rp-1", "kerosene"],
+      "color": "#c89a3c",
+      "fuel": true,
+      "source": "RP-1 (rocket-grade kerosene). Liquid density 810 kg/m3 at 293 K, liquid cp ~2.0 kJ/kg K, conductivity ~0.13 W/m K, net heat of combustion 43.2 MJ/kg, flash point ~330 K (57 C min.), freezing point below 235 K: MIL-DTL-25576 / Edwards, 'Liquid fuels and propellants for aerospace propulsion', J. Propulsion Power 19 (2003) 1089. One boiling point stands in for the 450-550 K boiling range: 490 K; heat of vaporisation ~250 kJ/kg; mean molar mass ~0.170 kg/mol (n-dodecane C12H26 as the surrogate), so the Clausius-Clapeyron vapour pressure is ~100 Pa at 293 K (too lean to burn) and reaches the lean limit near the 330 K flash point. Vapour cv ~1.65 kJ/kg K (dodecane vapour, NIST WebBook, ~500 K). Liquid sound speed ~1300 m/s. Solid (frozen) numbers are nominal. Burns only as vapour (reactions.json, rp1-oxygen).",
+      "density": 900, "liquidDensity": 810,
+      "cpSolid": 1500, "cpLiquid": 2010, "cvGas": 1650, "molarMass": 0.170,
+      "meltK": 225, "latentFusion": 150000, "boilK": 490, "latentVapour": 250000,
+      "conductivity": 0.15, "liquidConductivity": 0.13, "emissivity": 0.9,
+      "soundSpeed": 1500, "liquidSoundSpeed": 1300, "yieldPa": 1e6, "tensilePa": 1e6, "compressivePa": 5e6, "failureStrain": 0.01, "weibullModulus": 8,
+      "restitution": 0.1, "friction": 0.2, "softenStartK": 200, "laserAbsorptivity": 0.5
+    },
+    {
+      "name": "wood",
+      "color": "#9c6b3c",
+      "fuel": true,
+      "source": "Dry softwood (pine class). Density ~600 kg/m3 (oven-dry 400-700), cp ~1.7 kJ/kg K (dry wood near 400 K, Simpson & TenWolde, Wood Handbook FPL-GTR-190 ch. 4), conductivity ~0.15 W/m K across the grain (Wood Handbook), tensile 40 MPa and compressive 30 MPa as a grain-averaged value (Wood Handbook ch. 5: clear pine along the grain 70-100 MPa tension, 35-50 MPa compression, across far weaker), E ~10 GPa so failure strain ~0.004-0.005; sound speed along the grain ~4000 m/s. Wood does not melt. It pyrolyses from ~550 K (Drysdale, An Introduction to Fire Dynamics, 3rd ed., ch. 4): modelled as 'boilK' 550 K with a pyrolysis heat 'latentVapour' 0.5 MJ/kg (endothermic, 0.2-1 MJ/kg reported), 'meltK' = 'boilK' and no heat of fusion, so the cell never becomes liquid. 'charFraction' 0.25: a quarter of the dry mass stays as char (carbon; char yield of wood 20-30 %, Drysdale), the rest leaves as wood gas, the vapour of this material (mean molar mass ~25 g/mol, cv ~1.3 kJ/kg K: a CO / H2 / CH4 / CO2 / tar mixture, approximate). Heat of combustion of dry wood ~17 MJ/kg (lower value; Drysdale table 1.12): 32.8 MJ/kg x 0.25 in the char plus 11.7 MJ/kg x 0.75 in the gas (reactions.json).",
+      "density": 600, "liquidDensity": 600,
+      "cpSolid": 1700, "cpLiquid": 1700, "cvGas": 1300, "molarMass": 0.025,
+      "meltK": 550, "latentFusion": 0, "boilK": 550, "latentVapour": 500000,
+      "charFraction": 0.25, "charMaterial": "carbon",
+      "conductivity": 0.15, "liquidConductivity": 0.15, "emissivity": 0.9,
+      "soundSpeed": 4000, "yieldPa": 40e6, "tensilePa": 40e6, "compressivePa": 30e6, "failureStrain": 0.005, "weibullModulus": 6,
+      "restitution": 0.4, "friction": 0.5, "softenStartK": 450, "laserAbsorptivity": 0.8,
+      "granularPacking": 0.5, "angleOfReposeDeg": 40
     }
   ]
 }

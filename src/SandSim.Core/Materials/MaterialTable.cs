@@ -43,6 +43,11 @@ public sealed class MaterialDef
     /// <summary>Settling speed of the dust in still air under 1 g (m/s); 0: from SimConfig.DustSettleSpeedMs scaled by
     /// density. From the source's "dustSettleSpeedMs".</summary>
     public float SettleSpeedMs;
+    /// <summary>Charring fuel (wood): when the cell reaches BoilK (its pyrolysis temperature) and has taken up the
+    /// pyrolysis heat, this fraction of its mass stays as a cell of CharMaterialName (char) and the rest leaves as this
+    /// material's vapour (the combustible "wood gas"). 0: an ordinary material. See Simulation.Pyrolyse.</summary>
+    public float CharFraction;
+    public string? CharMaterialName;
 
     // Derived energies (J/kg).
     public float EMeltStart => CpSolid * MeltK;
@@ -201,6 +206,8 @@ public sealed class MaterialTable
                 d.Aliases = a.ToArray();
             }
             d.SettleSpeedMs = Num(m, "dustSettleSpeedMs", 0);
+            d.CharFraction = Num(m, "charFraction", 0);
+            if (m.TryGetProperty("charMaterial", out var cm) && cm.GetString() is string cms) d.CharMaterialName = cms;
             if (m.TryGetProperty("dustAliases", out var da) && da.ValueKind == JsonValueKind.Array)
                 foreach (var x in da.EnumerateArray()) if (x.GetString() is string s) (dustAliases ??= new()).Add((d, s));
             if (m.TryGetProperty("dust", out var dz) && dz.ValueKind == JsonValueKind.False) (noDust ??= new()).Add(d);

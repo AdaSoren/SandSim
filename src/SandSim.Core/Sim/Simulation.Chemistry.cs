@@ -15,6 +15,10 @@ public sealed class ReactionDef
     /// <summary>Lean limit: a cell with less fuel than this per m3 does not burn (dust clouds: the minimum explosible
     /// concentration). 0: none.</summary>
     public float MinFuelKgM3;
+    /// <summary>Surface reaction: the fuel is a condensed material (char) that burns at its faces open to gas holding
+    /// the oxidiser, at SurfaceRate kg per m^2 per s, once the cell is at IgnitionK (Simulation.Fuels.cs).</summary>
+    public bool Surface;
+    public float SurfaceRate;
 }
 
 /// <summary>
@@ -62,6 +66,8 @@ public sealed partial class Simulation
                     Rate = (float)r.GetProperty("rate").GetDouble(),
                     FlameSpeedMs = r.TryGetProperty("flameSpeedMs", out var fs) ? (float)fs.GetDouble() : 0,
                     MinFuelKgM3 = r.TryGetProperty("minFuelKgM3", out var mfz) ? (float)mfz.GetDouble() : 0,
+                    Surface = r.TryGetProperty("surface", out var sf) && sf.ValueKind == JsonValueKind.True,
+                    SurfaceRate = r.TryGetProperty("surfaceRateKgM2s", out var sr) ? (float)sr.GetDouble() : 0,
                 };
                 var prods = new List<(int, float)>();
                 float sum = 0;
@@ -89,6 +95,7 @@ public sealed partial class Simulation
     private void ChemReset()
     {
         Array.Clear(ChemFuelBurned); Array.Clear(ChemHeat); ChemBooked = 0;
+        _charCells.Clear(); PyrolysedMass = 0; CharMade = 0;
         _flame = Array.Empty<float>(); _hot = Array.Empty<byte>();
     }
 
@@ -108,6 +115,7 @@ public sealed partial class Simulation
         for (int ri = 0; ri < _reactions.Length; ri++)
         {
             var r = _reactions[ri];
+            if (r.Surface) continue; // condensed fuel: StepSurfaceReactions
             int sf = Gas.SpeciesIndex[r.Fuel], so = Gas.SpeciesIndex[r.Oxidiser];
             if (sf < 0 || so < 0) continue;
             var F = Gas.Rho[sf]; var O = Gas.Rho[so];
@@ -129,6 +137,8 @@ public sealed partial class Simulation
                 if (y > 0) HotMark(i - W.W, r.IgnitionK);
                 if (y < W.H - 1) HotMark(i + W.W, r.IgnitionK);
             }
+            // A spark (PaintKind.Spark) is an ignition source while it glows: its cells count as hot gas.
+            foreach (var sp in _sparks) if (sp.Until >= Time && sp.Cell < n) _hot[sp.Cell] = Math.Max(_hot[sp.Cell], (byte)2);
             float kh = r.Rate * h; float frac = kh < 1e-6f ? kh : 1 - MathF.Exp(-kh);
             float mfMin = r.MinFuelKgM3 * W.CellVolume; // lean limit (dust: minimum explosible concentration)
             float front = r.FlameSpeedMs * h / W.Cell;
@@ -185,5 +195,6 @@ public sealed partial class Simulation
                 WakeGas(i);
             }
         }
+        StepSurfaceReactions(h);
     }
 }

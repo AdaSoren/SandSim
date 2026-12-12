@@ -28,11 +28,16 @@ public static class V2Materials
 
     /// <summary>
     /// Extension: optional names a scene may use, each with the required material that stands in for it in a model
-    /// that does not define it (see <see cref="WithFallbacks"/>). "glass": window glass (soda-lime), ceramic before.
+    /// that does not define it (see <see cref="WithFallbacks"/>). "glass": window glass (soda-lime), ceramic before;
+    /// "rp1" (kerosene, liquid), "wood", "nitrogen" (a gas without oxygen), "carbon" (char, soot).
     /// </summary>
     public static readonly IReadOnlyDictionary<string, string> Optional = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["glass"] = "ceramic",
+        ["rp1"] = "water",
+        ["wood"] = "plastic",
+        ["nitrogen"] = "air",
+        ["carbon"] = "rock",
     };
 
     /// <summary>Canonical name for a name or alias (required or optional), or null if it is neither.</summary>
