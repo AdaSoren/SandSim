@@ -306,13 +306,33 @@ public sealed partial class Simulation
         }
     }
 
+    /// <summary>_activeTiles = the active tiles in index order (claude-v2-c: a vectorised skip over the inactive ones;
+    /// the same list as the loop it replaces).</summary>
+    private void CollectActiveTiles(int nt)
+    {
+        _activeTiles.Clear();
+        var act = System.Runtime.InteropServices.MemoryMarshal.AsBytes(_gasActive.AsSpan(0, nt));
+        for (int t = 0; t < nt; t++)
+        {
+            int skip = act.Slice(t).IndexOfAnyExcept((byte)0);
+            if (skip < 0) break;
+            t += skip;
+            _activeTiles.Add(t);
+        }
+    }
+
     private (int, float) StepGasInner(double tEnd, int nt, ref int n, ref float minDt, ref int guard)
     {
         long z1 = SimProf.Now();
         // Event regions open and close cells to gas as particles move (GasOpen), so gas there may have been held while
         // its tile slept: wake every event tile that holds gas (the sleeping-face balance assumes gas at rest).
+        // claude-v2-c: the tiles with an owner, found by a vectorised skip over the free ones (same tiles, same order).
+        var owners = W.TileOwner.AsSpan(0, nt);
         for (int t = 0; t < nt; t++)
         {
+            int skip = owners.Slice(t).IndexOfAnyExcept(0);
+            if (skip < 0) break;
+            t += skip;
             if (_gasActive[t] || W.TileOwner[t] == 0) continue;
             var (x0, y0, x1, y1) = TileRect(t);
             bool any = false;
@@ -323,8 +343,7 @@ public sealed partial class Simulation
         SimProf.Add(61, z1);
         while (GasClock < tEnd - 1e-15)
         {
-            _activeTiles.Clear();
-            for (int t = 0; t < nt; t++) if (_gasActive[t]) _activeTiles.Add(t);
+            CollectActiveTiles(nt);
             if (_activeTiles.Count == 0) { GasClock = tEnd; break; }
             // One cycle. Local time stepping: every active tile gets a level L (it steps H / 2^L) from its own CFL
             // limit, so thin fast gas at a vacuum front or hot vapour next to an impact does not set the step of the
@@ -403,8 +422,7 @@ public sealed partial class Simulation
                 _ltsK = k;
                 if (k > 0)
                 {
-                    _activeTiles.Clear();
-                    for (int t = 0; t < nt; t++) if (_gasActive[t]) _activeTiles.Add(t);
+                    CollectActiveTiles(nt);
                     if (_activeTiles.Count == 0) break;
                     long q2 = System.Diagnostics.Stopwatch.GetTimestamp();
                     PrepareSubstep(nt, all: false);
