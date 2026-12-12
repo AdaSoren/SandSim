@@ -469,7 +469,7 @@ public sealed partial class Simulation
                 Console.Error.WriteLine($"pstat-v <1:{v1} <10:{v10} <100:{v100} unbonded:{free} slept={ParticlesSlept} woken={ParticlesWoken} big={_bigAsleep.Count}/{_bigCells.Count} Pcount={P.Count} events={Events.FindAll(e => e.Active).Count}");
             }
             if (PStatEnv && PStep % 1000 == 0)
-                Console.Error.WriteLine($"pstat t={PClock * 1e3:F4}ms h={h:E2} live={LiveParticleCount()} dyn={_dyn.Count} bonds={_actBonds.Count} pairs={_pairI.Count} vmax={_pVmax:F0} lim=({Mats[P.Mat[_hArg]].Name},s={P.S[_hArg]:E2},liq={(P.Flags[_hArg] & PFlags.Liquid) != 0}) step={PStep} wall={Environment.TickCount64 - _pstatT0}ms cand={_cand.Count} hold={_holdCalls} capped={BudgetCappedTiles} prof=[{string.Join(",", Array.ConvertAll(_prof, x => (x * 1000 / System.Diagnostics.Stopwatch.Frequency).ToString()))}]");
+                Console.Error.WriteLine($"pstat t={PClock * 1e3:F4}ms h={h:E2} live={LiveParticleCount()} dyn={_dyn.Count} bonds={_actBonds.Count} pairs={_pairI.Count} vmax={_pVmax:F0} lim=({Mats[P.Mat[_hArg]].Name},s={P.S[_hArg]:E2},liq={(P.Flags[_hArg] & PFlags.Liquid) != 0}) step={PStep} wall={Environment.TickCount64 - _pstatT0}ms cand={(UseCContacts ? _cgridCand : _cand.Count)} hold={_holdCalls} capped={BudgetCappedTiles} prof=[{string.Join(",", Array.ConvertAll(_prof, x => (x * 1000 / System.Diagnostics.Stopwatch.Frequency).ToString()))}]");
             if (n > Cfg.MaxEventSubSteps)
                 throw new SimAbortException($"event solver took more than {Cfg.MaxEventSubSteps} sub-steps in one call (runaway)");
         }
@@ -734,6 +734,11 @@ public sealed partial class Simulation
     /// regardless of speed (h = 0), for the Verlet list.</summary>
     private void FindContactsCore(float h, float skin, List<int> outPI, List<int> outPJ)
     {
+        if (UseCContacts)
+        {
+            long qg = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (FindContactsGridC(h, skin, outPI, outPJ)) { Prof(11, ref qg); return; } // C core (Simulation.Native.cs)
+        }
         // Candidates: dynamic particles and pinned particles on a free or damaged surface near them.
         float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue, smax = 0, vmax = 0;
         foreach (int i in _dyn)

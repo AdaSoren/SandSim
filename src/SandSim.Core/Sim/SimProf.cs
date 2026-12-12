@@ -14,7 +14,7 @@ internal static class SimProf
     {
         "events(all)", "frames", "slow bodies", "structure", "gas", "chem+blast", "loose", "thermal", "event states", "",
         "p:dt", "p:owned bodies", "p:frames+ev", "p:clusters", "p:occupancy", "p:dyn+bonds", "p:gravity+contacts",
-        "p:prepare bonds", "p:solve", "p:drift+post", "p:hash", "p:search", "p:strips", "p:edges", "", "", "", "", "", "",
+        "p:prepare bonds", "p:solve", "p:drift+post", "p:hash", "p:search", "p:strips", "p:edges", "c:grid build", "c:grid search", "c:grid join", "", "", "",
         "f:crop", "f:render", "f:bodies", "f:health", "f:snapshot", "vl:count", "vl:bonds", "vl:woken", "vl:moved", "vl:reuse",
         "g:node build", "g:cycle prep", "g:sub prep", "g:levels", "g:faces", "g:apply", "g:push+absorb", "g:finish",
         "g:lvl0", "g:lvl1", "g:lvl2", "g:lvl3", "g:lvl4", "g:lvl5", "g:lvl6", "g:lvl7", "g:tile steps", "g:cycles", "g:finish nodes", "g:push slow bodies", "g:sweep thin", "g:wake owned", "g:faces simd", "g:faces scalar", "g:f queue", "g:f kernel", "g:f apply",

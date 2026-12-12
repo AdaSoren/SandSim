@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SS_ABI_VERSION 9
+#define SS_ABI_VERSION 10
 
 #if defined(_WIN32)
 #define SS_API __declspec(dllexport)
@@ -271,6 +271,28 @@ SS_API int ss_search_pairs(const ss_pctx *c, const int32_t *dyn, int32_t n, int3
 /* FilterVerlet over listed pairs [a, b): same return convention. */
 SS_API int ss_filter_verlet(const ss_pctx *c, const int32_t *vi, const int32_t *vj, int32_t a, int32_t b, int32_t *oi,
                             int32_t *oj, int32_t cap);
+
+/* FindContactsCore in C (ABI 10): the candidate selection and size classes of the C# code, then, instead of the C#
+ * hash, a grid sorted by (class, row, column) with each cell's members in descending index (the order of the C#
+ * hash chains). A search visits only occupied cells of the C# window, in the C# order, so the pairs and their order
+ * are those of SearchPairs. The grid is an opaque handle (ss_cgrid_new / ss_cgrid_free) that keeps its buffers. */
+typedef struct ss_cgrid_in {
+    const float *x, *y, *vx, *vy, *s;
+    const uint8_t *flags, *nbond, *nbond0;
+    const int32_t *bond_slots;
+    const uint8_t *b_alive;
+    const int32_t *b_a, *b_b;
+    int32_t count;                  /* P.Count */
+    float cell, cf, skin, h;
+} ss_cgrid_in;
+typedef struct ss_cgrid ss_cgrid;
+SS_API ss_cgrid *ss_cgrid_new(void);
+SS_API void ss_cgrid_free(ss_cgrid *g);
+/* Build over the dynamic list; returns the candidate count (0: no search needed), -1 on error, -2 when a class spans
+ * more than 2^27 cells (the caller then takes the hash path). in must stay valid through the searches. */
+SS_API int ss_cgrid_build(ss_cgrid *g, const ss_cgrid_in *in, const int32_t *dyn, int32_t nd);
+/* SearchPairs for dyn[0..n) on the built grid: same return convention as ss_search_pairs. */
+SS_API int ss_cgrid_search(const ss_cgrid *g, const int32_t *dyn, int32_t n, int32_t *oi, int32_t *oj, int32_t cap);
 
 /* ------------------------------------------------------------------------------------------------ misc */
 

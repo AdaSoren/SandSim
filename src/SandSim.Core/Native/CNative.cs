@@ -12,7 +12,7 @@ namespace SandSim.Core.Native;
 /// </summary>
 public static unsafe class CNative
 {
-    public const int AbiVersion = 9;
+    public const int AbiVersion = 10;
     private const string Lib = "sandsim_c";
 
     static CNative()
@@ -244,6 +244,31 @@ public static unsafe class CNative
 
     [DllImport(Lib)] public static extern int ss_search_pairs(PCtx* c, int* dyn, int n, int* oi, int* oj, int cap);
     [DllImport(Lib)] public static extern int ss_filter_verlet(PCtx* c, int* vi, int* vj, int a, int b, int* oi, int* oj, int cap);
+
+    public struct CGridIn
+    {
+        public float* X, Y, Vx, Vy, S;
+        public byte* Flags, NBond, NBond0;
+        public int* BondSlots;
+        public byte* BAlive;
+        public int* BA, BB;
+        public int Count;
+        public float Cell, Cf, Skin, H;
+    }
+
+    [DllImport(Lib)] public static extern IntPtr ss_cgrid_new();
+    [DllImport(Lib)] public static extern void ss_cgrid_free(IntPtr g);
+    [DllImport(Lib)] public static extern int ss_cgrid_build(IntPtr g, CGridIn* inp, int* dyn, int nd);
+    [DllImport(Lib)] public static extern int ss_cgrid_search(IntPtr g, int* dyn, int n, int* oi, int* oj, int cap);
+
+    /// <summary>Owns a C-side buffer set (ss_cgrid); freed with the handle (or by the finalizer).</summary>
+    public sealed class GridHandle : SafeHandle
+    {
+        public GridHandle() : base(IntPtr.Zero, true) => SetHandle(ss_cgrid_new());
+        public override bool IsInvalid => handle == IntPtr.Zero;
+        protected override bool ReleaseHandle() { ss_cgrid_free(handle); return true; }
+        public IntPtr Ptr => handle;
+    }
 
     [DllImport(Lib)] public static extern int ss_abi_version();
     [DllImport(Lib)] public static extern IntPtr ss_build_info();

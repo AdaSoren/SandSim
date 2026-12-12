@@ -491,4 +491,73 @@ public sealed unsafe partial class Simulation
         }
         CContactCalls++;
     }
+
+    [NoDeepCopy] private CNative.GridHandle? _cgrid;
+    private int _cgridCand;
+    public long CGridCalls;
+
+    /// <summary>FindContactsCore on the C core with the sorted grid (native/src/contacts.c, ss_cgrid): candidates,
+    /// size classes and the pair search in C, chunks joined in order (same pairs, same order as the C# hash search).
+    /// False when the grid cannot hold the extent (the caller then takes the hash path).</summary>
+    private bool FindContactsGridC(float h, float skin, List<int> outI, List<int> outJ)
+    {
+        int nd = _dyn.Count;
+        _cgrid ??= new CNative.GridHandle();
+        IntPtr gp = _cgrid.Ptr;
+        bool parallel = Workers > 1 && nd >= 256;
+        int chunks = parallel ? Math.Min(64, Workers * 4) : 1;
+        if (_ncpI.Length < chunks)
+        {
+            Array.Resize(ref _ncpI, chunks); Array.Resize(ref _ncpJ, chunks); Array.Resize(ref _ncpCount, chunks);
+            for (int k = 0; k < chunks; k++) if (_ncpI[k] == null) { _ncpI[k] = new int[256]; _ncpJ[k] = new int[256]; }
+        }
+        var dyn = CollectionsMarshal.AsSpan(_dyn);
+        fixed (float* x = P.X, y = P.Y, vx = P.Vx, vy = P.Vy, s = P.S) fixed (PFlags* fl = P.Flags) fixed (int* slots = P.BondSlots)
+        fixed (byte* nb = P.NBond, nb0 = P.NBond0)
+        fixed (bool* alive = B.Alive) fixed (int* ba = B.A, bb = B.B) fixed (int* dynp = dyn)
+        {
+            var inp = new CNative.CGridIn
+            {
+                X = x, Y = y, Vx = vx, Vy = vy, S = s, Flags = (byte*)fl, NBond = nb, NBond0 = nb0, BondSlots = slots,
+                BAlive = (byte*)alive, BA = ba, BB = bb, Count = P.Count, Cell = W.Cell, Cf = Cfg.ContactFraction, Skin = skin, H = h,
+            };
+            long t0 = SimProf.Now();
+            int nc = CNative.ss_cgrid_build(gp, &inp, dynp, nd);
+            SimProf.Add(24, t0);
+            if (nc == -2) return false;
+            if (nc < 0) throw new InvalidOperationException("ss_cgrid_build failed");
+            _cgridCand = nc;
+            if (nc == 0) return true;
+            IntPtr dp = (IntPtr)dynp;
+            void Run(int k, int a, int b)
+            {
+                while (true)
+                {
+                    int cap = _ncpI[k].Length, cnt;
+                    fixed (int* oi = _ncpI[k], oj = _ncpJ[k])
+                        cnt = CNative.ss_cgrid_search(gp, (int*)dp + a, b - a, oi, oj, cap);
+                    if (cnt < 0) throw new InvalidOperationException("ss_cgrid_search failed");
+                    if (cnt <= cap) { _ncpCount[k] = cnt; return; }
+                    int ncap = Math.Max(cnt, 2 * cap);
+                    _ncpI[k] = new int[ncap]; _ncpJ[k] = new int[ncap]; // the search is pure: run it again with room
+                }
+            }
+            t0 = SimProf.Now();
+            if (chunks == 1) Run(0, 0, nd);
+            else System.Threading.Tasks.Parallel.For(0, chunks, _par, k => Run(k, (int)((long)nd * k / chunks), (int)((long)nd * (k + 1) / chunks)));
+            SimProf.Add(25, t0);
+            GC.KeepAlive(_cgrid);
+        }
+        long tj = SimProf.Now();
+        for (int k = 0; k < chunks; k++)
+        {
+            int cnt = _ncpCount[k], o = outI.Count;
+            CollectionsMarshal.SetCount(outI, o + cnt); CollectionsMarshal.SetCount(outJ, o + cnt);
+            _ncpI[k].AsSpan(0, cnt).CopyTo(CollectionsMarshal.AsSpan(outI).Slice(o));
+            _ncpJ[k].AsSpan(0, cnt).CopyTo(CollectionsMarshal.AsSpan(outJ).Slice(o));
+        }
+        SimProf.Add(26, tj);
+        CGridCalls++; CContactCalls++;
+        return true;
+    }
 }
