@@ -51,10 +51,13 @@ This checkout is the C port of claude-v2-gas-leftovers: the hot per-cell kernels
 | `native/src/thermal.c` | conduction, gas-solid exchange, radiation, phase-change candidates |
 | `native/src/loose.c` | granular/liquid moves, an exact copy of .NET's `Array.Sort(float[], int[])` |
 | `native/src/gas_faces.c`, `gas_cells.c` | gas fluxes per face; open cache, primitives, Euler update, finish |
-| `native/src/contacts.c` | event-solver contact pair search and Verlet-list filter |
+| `native/src/contacts.c` | event-solver contact pair search (sorted cell grid) and Verlet-list filter |
+| `native/src/solve.c` | event solve: bond prepare, strip partition, bond/contact passes, bond failures, post-step scan |
+| `native/src/health.c` | component health grid pass, max component id |
 | `native/tests/test_kernels.c` | C-only checks (conservation, heat direction, threads) |
 | `src/SandSim.Core/Native/CNative.cs` | P/Invoke mirror of the header, library resolver |
 | `src/SandSim.Core/Sim/Simulation.Native.cs` | the C# side: pins arrays, calls a kernel, books results |
+| `src/SandSim.Core/Sim/Simulation.NativeSolve.cs` | the C# side of the event solve (strips, release callback) |
 
 **Build.** Needs cmake, gcc and OpenMP. `dotnet build SandSim.sln -c Release` builds the library too (the
 `SandSimNativeBuild` target of SandSim.Core runs cmake in `native/build` and copies the .so next to the assembly);
@@ -62,7 +65,7 @@ This checkout is the C port of claude-v2-gas-leftovers: the hot per-cell kernels
 
 **Results.** Each kernel keeps the C# operation order, so the C path gives the same floats as the C# path, at any
 thread count (parallel loops are gathers or write disjoint cells; order-dependent passes stay serial or are merged in
-order). `SANDSIM_CFG="CThermal=False;CLoose=False;CGas=False;CContacts=False"` runs the C# kernels for comparison.
+order). `SANDSIM_CFG="CThermal=False;CLoose=False;CGas=False;CContacts=False;CSolve=False;CHealth=False"` runs the C# kernels for comparison.
 The gas kernels are called per tile from the C# gas worker pool; OpenMP threads are made passive
 (`OMP_WAIT_POLICY=passive` unless set) so they do not spin against the C# phases.
 
