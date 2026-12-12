@@ -697,6 +697,7 @@ public sealed partial class Simulation
     private void FilterVerlet(float h)
     {
         int n = _vlI.Count;
+        if (UseCContacts) { PairsC(PcFilter, n, h, 0, _pairI, _pairJ, Workers > 1 && n >= 8192); return; } // C core
         float cf = Cfg.ContactFraction;
         void Run(int a, int b, List<int> oi, List<int> oj)
         {
@@ -788,7 +789,8 @@ public sealed partial class Simulation
         Prof(10, ref q0);
         _hashMask = mask;
         int nd = _dyn.Count;
-        if (Workers > 1 && nd >= 1024)
+        if (UseCContacts) PairsC(PcSearch, nd, h, skin, outPI, outPJ, Workers > 1 && nd >= 1024); // C core (Simulation.Native.cs)
+        else if (Workers > 1 && nd >= 1024)
         {
             // Parallel over fixed chunks of the dynamic list; the chunks' pairs are joined in order, so the pair list
             // (and everything after it) is the same as on one thread.

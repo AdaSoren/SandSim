@@ -29,6 +29,7 @@ public class NativeParityTests
         d.Config.CThermal = c;
         d.Config.CLoose = c;
         d.Config.CGas = c;
+        d.Config.CContacts = c;
         return d;
     }
 
@@ -48,7 +49,7 @@ public class NativeParityTests
                 var r = h.Step(dt);
                 Assert.True(r.Status == StepStatus.Ok, "step failed: " + h.Sim.LastError);
             }
-            return (AmbientBoundaryTests.Fingerprint(h.Sim), h.Sim.CThermalSteps + h.Sim.CLooseSteps + h.Sim.CGasTiles, h);
+            return (AmbientBoundaryTests.Fingerprint(h.Sim), h.Sim.CThermalSteps + h.Sim.CLooseSteps + h.Sim.CGasTiles + h.Sim.CContactCalls, h);
         }
         finally { if (threads != null) Environment.SetEnvironmentVariable("SANDSIM_THREADS", prev); }
     }
@@ -60,12 +61,13 @@ public class NativeParityTests
         _log.WriteLine(CNative.BuildInfo);
     }
 
-    private void Same(string rel, double maxT, int? threads = null)
+    private void Same(string rel, double maxT, int? threads = null, bool contacts = false)
     {
         var (a, na, ha) = RunScenario(rel, true, maxT, threads);
         var (b, nb, hb) = RunScenario(rel, false, maxT, threads);
-        _log.WriteLine($"{rel} {maxT}s: C {a} ({na} C kernel steps), C# {b}; thermal lost {ha.Sim.LostEnergy:E6} vs {hb.Sim.LostEnergy:E6}");
+        _log.WriteLine($"{rel} {maxT}s: C {a} ({na} C kernel steps, {ha.Sim.CContactCalls} contact searches), C# {b}; thermal lost {ha.Sim.LostEnergy:E6} vs {hb.Sim.LostEnergy:E6}");
         Assert.True(na > 0, "the C kernels never ran");
+        if (contacts) Assert.True(ha.Sim.CContactCalls > 0, "the C contact search never ran");
         Assert.Equal(0, nb);
         Assert.Equal(b, a);
         ha.Dispose(); hb.Dispose();
@@ -85,7 +87,14 @@ public class NativeParityTests
 
     /// <summary>Hypervelocity hit on a plate: vapour, molten droplets, debris.</summary>
     [Fact, Trait("Speed", "fast")]
-    public void Hyper_plate_matches_csharp() => Same("accept/p3-hyper-plate.json", 0.01);
+    public void Hyper_plate_matches_csharp() => Same("accept/p3-hyper-plate.json", 0.01, contacts: true);
+
+    /// <summary>15 km/s hit on the Whipple shield: thousands of event particles (chunked parallel contact search and
+    /// Verlet filter in C), at 6 threads and at 1.</summary>
+    [Theory, Trait("Speed", "fast")]
+    [InlineData(6)]
+    [InlineData(1)]
+    public void Whipple_hit_matches_csharp(int threads) => Same("accept/p4-whipple-15kms.json", 0.003, threads, contacts: true);
 
     /// <summary>ss_dotnet_sort leaves keys and items in exactly the order Array.Sort(keys, items) does, including the
     /// order of equal keys (an unstable introsort): rows of equal potential, sorted, reversed, all equal, short runs.</summary>

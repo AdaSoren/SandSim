@@ -12,7 +12,7 @@ namespace SandSim.Core.Native;
 /// </summary>
 public static unsafe class CNative
 {
-    public const int AbiVersion = 8;
+    public const int AbiVersion = 9;
     private const string Lib = "sandsim_c";
 
     static CNative()
@@ -225,6 +225,25 @@ public static unsafe class CNative
     [DllImport(Lib)] public static extern int ss_gas_finish(GasCellsCtx* c, int* tiles, int ntiles, float h, double* acc, int* updates, byte* changed, int threads);
 
     [DllImport(Lib)] public static extern int ss_gas_faces(GasFaceCtx* c, int* tiles, int ntiles, float h, double* acc, byte* skipped, int threads);
+
+    public struct PCtx
+    {
+        public float* X, Y, Vx, Vy, S;
+        public byte* Flags;
+        public int* BondSlots;
+        public byte* BAlive;
+        public int* BA, BB;
+        public int* HashHead, HashNext;
+        public long* Pcx, Pcy;
+        public sbyte* PClass;
+        public float* ClassH, ClassV;
+        public int* ClassCount;
+        public int Mask, NClasses;
+        public float Cf, Skin, H;
+    }
+
+    [DllImport(Lib)] public static extern int ss_search_pairs(PCtx* c, int* dyn, int n, int* oi, int* oj, int cap);
+    [DllImport(Lib)] public static extern int ss_filter_verlet(PCtx* c, int* vi, int* vj, int a, int b, int* oi, int* oj, int cap);
 
     [DllImport(Lib)] public static extern int ss_abi_version();
     [DllImport(Lib)] public static extern IntPtr ss_build_info();

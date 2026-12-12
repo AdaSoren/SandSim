@@ -28,6 +28,8 @@ public sealed class SimConfig
     public bool CLoose { get; set; } = true;
     /// <summary>Gas: face fluxes (and the passes added later) in C (same floats as the C# scatter path).</summary>
     public bool CGas { get; set; } = true;
+    /// <summary>Event solver: the contact pair search and the Verlet-list filter in C (same pairs, same order).</summary>
+    public bool CContacts { get; set; } = true;
 
     public float SlabDepthM { get; set; } = 0.01f;
     public int TileCells { get; set; } = 4;

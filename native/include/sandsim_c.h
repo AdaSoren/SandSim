@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SS_ABI_VERSION 8
+#define SS_ABI_VERSION 9
 
 #if defined(_WIN32)
 #define SS_API __declspec(dllexport)
@@ -243,6 +243,34 @@ SS_API int ss_gas_apply(const ss_gas_cells_ctx *c, const int32_t *tiles, int32_t
 /* The finish loop: acc 3 doubles per listed tile in/out (AnchorPx, AnchorPy, Lost); updates[q]; changed[q]. */
 SS_API int ss_gas_finish(const ss_gas_cells_ctx *c, const int32_t *tiles, int32_t ntiles, float h, double *acc,
                          int32_t *updates, uint8_t *changed, int32_t threads);
+
+/* ------------------------------------------------------------------------------------------------ contacts */
+
+enum { SS_PF_PINNED = 1, SS_PF_DEAD = 128 };
+#define SS_MAX_BONDS_PER_PARTICLE 16
+
+/* Event-solver particles and the contact hash of Simulation.FindContactsCore (built by the C# side). */
+typedef struct ss_pctx {
+    const float *x, *y, *vx, *vy, *s;
+    const uint8_t *flags;           /* PFlags */
+    const int32_t *bond_slots;      /* SS_MAX_BONDS_PER_PARTICLE per particle, -1 empty */
+    const uint8_t *b_alive;
+    const int32_t *b_a, *b_b;
+    const int32_t *hash_head, *hash_next;
+    const int64_t *pcx, *pcy;
+    const int8_t *pclass;
+    const float *class_h, *class_v;
+    const int32_t *class_count;
+    int32_t mask, nclasses;
+    float cf, skin, h;
+} ss_pctx;
+
+/* SearchPairs for dyn[0..n): pairs (oi, oj) in the C# order; returns the pair count (when above cap only the first
+ * cap are written: call again with room). */
+SS_API int ss_search_pairs(const ss_pctx *c, const int32_t *dyn, int32_t n, int32_t *oi, int32_t *oj, int32_t cap);
+/* FilterVerlet over listed pairs [a, b): same return convention. */
+SS_API int ss_filter_verlet(const ss_pctx *c, const int32_t *vi, const int32_t *vj, int32_t a, int32_t b, int32_t *oi,
+                            int32_t *oj, int32_t cap);
 
 /* ------------------------------------------------------------------------------------------------ misc */
 

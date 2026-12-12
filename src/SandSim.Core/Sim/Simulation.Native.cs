@@ -427,4 +427,68 @@ public sealed unsafe partial class Simulation
         f.Updates += upd;
         if (chg != 0) _quietFlagArr[t] = false;
     }
+
+    // ------------------------------------------------------------------ event-solver contacts (native/src/contacts.c)
+
+    private bool UseCContacts => Cfg.CContacts && CNative.Available;
+    public long CContactCalls;
+    [NoDeepCopy] private int[][] _ncpI = Array.Empty<int[]>(), _ncpJ = Array.Empty<int[]>();
+    [NoDeepCopy] private int[] _ncpCount = Array.Empty<int>();
+
+    private const int PcSearch = 0, PcFilter = 1;
+
+    /// <summary>The pair search of FindContactsCore (mode PcSearch, over _dyn, with the hash just built) or FilterVerlet
+    /// (PcFilter, over the Verlet list) in C. Same chunks as the C# loops, joined in order, so the pair list is the
+    /// same as on one thread. n: items; parallel: the C# loop's own condition for its chunked Parallel.For.</summary>
+    private void PairsC(int mode, int n, float h, float skin, List<int> outI, List<int> outJ, bool parallel)
+    {
+        if (n == 0) return;
+        int chunks = parallel ? Math.Min(64, Workers * 4) : 1;
+        if (_ncpI.Length < chunks)
+        {
+            Array.Resize(ref _ncpI, chunks); Array.Resize(ref _ncpJ, chunks); Array.Resize(ref _ncpCount, chunks);
+            for (int k = 0; k < chunks; k++) if (_ncpI[k] == null) { _ncpI[k] = new int[256]; _ncpJ[k] = new int[256]; }
+        }
+        var dyn = CollectionsMarshal.AsSpan(_dyn);
+        var vi = CollectionsMarshal.AsSpan(_vlI);
+        var vj = CollectionsMarshal.AsSpan(_vlJ);
+        fixed (float* x = P.X, y = P.Y, vx = P.Vx, vy = P.Vy, s = P.S) fixed (PFlags* fl = P.Flags) fixed (int* slots = P.BondSlots)
+        fixed (bool* alive = B.Alive) fixed (int* ba = B.A, bb = B.B) fixed (int* head = _hashHead, next = _hashNext)
+        fixed (long* pcx = _pcx, pcy = _pcy) fixed (sbyte* pcl = _pClass) fixed (float* ch = _classH, cv = _classV) fixed (int* cc = _classCount)
+        fixed (int* dynp = dyn, vip = vi, vjp = vj)
+        {
+            var c = new CNative.PCtx
+            {
+                X = x, Y = y, Vx = vx, Vy = vy, S = s, Flags = (byte*)fl, BondSlots = slots, BAlive = (byte*)alive, BA = ba, BB = bb,
+                HashHead = head, HashNext = next, Pcx = pcx, Pcy = pcy, PClass = pcl, ClassH = ch, ClassV = cv, ClassCount = cc,
+                Mask = _hashMask, NClasses = NClasses, Cf = Cfg.ContactFraction, Skin = skin, H = h,
+            };
+            IntPtr cp = (IntPtr)(&c), dp = (IntPtr)dynp, ip = (IntPtr)vip, jp = (IntPtr)vjp;
+            void Run(int k, int a, int b)
+            {
+                while (true)
+                {
+                    int cap = _ncpI[k].Length, cnt;
+                    fixed (int* oi = _ncpI[k], oj = _ncpJ[k])
+                        cnt = mode == PcSearch
+                            ? CNative.ss_search_pairs((CNative.PCtx*)cp, (int*)dp + a, b - a, oi, oj, cap)
+                            : CNative.ss_filter_verlet((CNative.PCtx*)cp, (int*)ip, (int*)jp, a, b, oi, oj, cap);
+                    if (cnt < 0) throw new InvalidOperationException("ss contact search failed");
+                    if (cnt <= cap) { _ncpCount[k] = cnt; return; }
+                    int nc = Math.Max(cnt, 2 * cap);
+                    _ncpI[k] = new int[nc]; _ncpJ[k] = new int[nc]; // the search is pure: run it again with room
+                }
+            }
+            if (chunks == 1) Run(0, 0, n);
+            else System.Threading.Tasks.Parallel.For(0, chunks, _par, k => Run(k, (int)((long)n * k / chunks), (int)((long)n * (k + 1) / chunks)));
+        }
+        for (int k = 0; k < chunks; k++)
+        {
+            int cnt = _ncpCount[k], o = outI.Count;
+            CollectionsMarshal.SetCount(outI, o + cnt); CollectionsMarshal.SetCount(outJ, o + cnt);
+            _ncpI[k].AsSpan(0, cnt).CopyTo(CollectionsMarshal.AsSpan(outI).Slice(o));
+            _ncpJ[k].AsSpan(0, cnt).CopyTo(CollectionsMarshal.AsSpan(outJ).Slice(o));
+        }
+        CContactCalls++;
+    }
 }
