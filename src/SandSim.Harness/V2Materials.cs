@@ -26,11 +26,42 @@ public static class V2Materials
 
     private static readonly HashSet<string> RequiredSet = new(Required, StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Canonical name for a name or alias, or null if it is neither.</summary>
+    /// <summary>
+    /// Extension: optional names a scene may use, each with the required material that stands in for it in a model
+    /// that does not define it (see <see cref="WithFallbacks"/>). "glass": window glass (soda-lime), ceramic before.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> Optional = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["glass"] = "ceramic",
+    };
+
+    /// <summary>Canonical name for a name or alias (required or optional), or null if it is neither.</summary>
     public static string? Canonical(string name)
     {
         if (RequiredSet.Contains(name)) return Required.First(r => string.Equals(r, name, StringComparison.OrdinalIgnoreCase));
+        if (Optional.ContainsKey(name)) return Optional.Keys.First(r => string.Equals(r, name, StringComparison.OrdinalIgnoreCase));
         return Aliases.TryGetValue(name, out var c) ? c : null;
+    }
+
+    /// <summary>
+    /// The scene as a model with these materials can load it: every optional material the model does not define is
+    /// replaced by its stand-in (glass -> ceramic). Returns the same spec when nothing changes; otherwise a copy, and
+    /// the replacements are added to <paramref name="notes"/>.
+    /// </summary>
+    public static SceneSpec WithFallbacks(SceneSpec spec, IEnumerable<MaterialInfo> simMaterials, List<string>? notes = null)
+    {
+        var have = new HashSet<string>(simMaterials.Select(m => m.Name), StringComparer.OrdinalIgnoreCase);
+        bool Missing(string? n) => n != null && Optional.ContainsKey(n) && !have.Contains(n);
+        if (!spec.Ops.Any(o => Missing(o.Material) || Missing(o.Species))) return spec;
+        var copy = SceneSpec.Parse(spec.ToJson());
+        var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var op in copy.Ops)
+        {
+            if (Missing(op.Material)) { done.Add(op.Material!); op.Material = Optional[op.Material!]; }
+            if (Missing(op.Species)) { done.Add(op.Species!); op.Species = Optional[op.Species!]; }
+        }
+        foreach (var n in done) notes?.Add($"{n} -> {Optional[n]} (the model has no {n})");
+        return copy;
     }
 
     public static bool IsRequiredName(string name) => Canonical(name) != null;

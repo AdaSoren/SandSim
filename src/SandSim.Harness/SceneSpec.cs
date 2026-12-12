@@ -380,6 +380,7 @@ public static class SceneFiles
         if (spec == null) { sim.LoadScene(idOrPath); return; }
         if (!sim.SupportsSceneSpec)
             throw new InvalidOperationException($"Scene '{idOrPath}' is an official metre-based scene, but '{sim.Name}' does not implement TryLoadSceneSpec.");
+        spec = V2Materials.WithFallbacks(spec, sim.Materials);
         if (!sim.TryLoadSceneSpec(spec, out string? err))
             throw new InvalidOperationException($"'{sim.Name}' could not load official scene '{spec.Id}': {err}");
     }

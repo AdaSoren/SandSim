@@ -154,6 +154,18 @@
       "yieldPa": 1000000.0, "tensilePa": 1000000.0, "compressivePa": 5000000.0, "failureStrain": 0.002, "weibullModulus": 8,
       "restitution": 0.1, "friction": 0.8, "softenStartK": 3000, "laserAbsorptivity": 0.95,
       "granularPacking": 0.3, "angleOfReposeDeg": 45, "dustSettleSpeedMs": 0.005
+    },
+    {
+      "name": "glass",
+      "color": "#a8d8e0",
+      "source": "Soda-lime window glass, annealed (float glass). Density 2500 kg/m3, cp 840 J/kg K, conductivity ~1.0 W/m K, Young's modulus ~70 GPa: Engineering ToolBox 'Glass - physical properties' and Pilkington float glass data; design tensile (bending) strength of annealed glass 30-50 MPa, 40 MPa used, brittle: failure strain = 40 MPa / 70 GPa = 0.0006; Weibull modulus 6-8 (Haldimann, Luible & Overend, Structural Use of Glass, IABSE 2008, ch. 3), 7 used; compressive ~1000 MPa (same source); longitudinal sound speed ~5400-5700 m/s (Kaye & Laby), 5400 used; softening (Littleton) point ~990 K, strain point ~785 K: glass is amorphous, so 'meltK' 1100 K is where it flows like a liquid, strength falls linearly from 800 K, and the latent heat of fusion is a nominal 20 kJ/kg (no real plateau, kept small and non-zero); molten cp ~1300 J/kg K; 'boil' is silica-like and approximate (2500 K, 12 MJ/kg, as rock); emissivity 0.92 (Engineering ToolBox); transparent at 1 um: laser absorptivity 0.1 (approximate); restitution 0.6 and friction 0.5 (nominal, hard brittle surface).",
+      "density": 2500, "liquidDensity": 2350,
+      "cpSolid": 840, "cpLiquid": 1300, "cvGas": 600, "molarMass": 0.06,
+      "meltK": 1100, "latentFusion": 20000, "boilK": 2500, "latentVapour": 12000000,
+      "conductivity": 1.0, "liquidConductivity": 1.0, "emissivity": 0.92,
+      "soundSpeed": 5400, "liquidSoundSpeed": 2500, "yieldPa": 40e6, "tensilePa": 40e6, "compressivePa": 1000e6, "failureStrain": 0.0006, "weibullModulus": 7,
+      "restitution": 0.6, "friction": 0.5, "softenStartK": 800, "laserAbsorptivity": 0.1,
+      "granularPacking": 0.6, "angleOfReposeDeg": 35
     }
   ]
 }
