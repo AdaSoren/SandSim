@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SandSim.Core.Harness;
+using SandSim.Core.Native;
 
 namespace SandSim.Core.Sim;
 
@@ -55,11 +56,14 @@ public sealed partial class Simulation
         // M6c: the grid pass in 16 fixed chunks (in parallel), added in chunk order: the same result on any thread count.
         var parts = new CompAgg[HealthChunks];
         int nCells = W.N;
+        bool useC = Cfg.CHealth && CNative.Available;
+        if (useC) EnsureSolveMats();
         void Chunk(int q)
         {
             var pa = new CompAgg(nc);
             int i0 = (int)((long)nCells * q / HealthChunks), i1 = (int)((long)nCells * (q + 1) / HealthChunks);
-            GridAgg(pa, nc, i0, i1);
+            if (useC) GridAggC(pa, nc, i0, i1); // C core (Simulation.NativeSolve.cs)
+            else GridAgg(pa, nc, i0, i1);
             parts[q] = pa;
         }
         if (Workers > 1) System.Threading.Tasks.Parallel.For(0, HealthChunks, _par, Chunk);
@@ -140,7 +144,8 @@ public sealed partial class Simulation
     private int MaxCompId()
     {
         int m = 0;
-        for (int i = 0; i < W.N; i++) if (W.Comp[i] > m) m = W.Comp[i];
+        if (Cfg.CHealth && CNative.Available) { unsafe { fixed (short* cp = W.Comp) m = CNative.ss_max_i16(cp, W.N); } }
+        else for (int i = 0; i < W.N; i++) if (W.Comp[i] > m) m = W.Comp[i];
         foreach (var b in Bodies) for (int k = 0; k < b.Count; k++) if (b.Comp[k] > m) m = b.Comp[k];
         return m;
     }

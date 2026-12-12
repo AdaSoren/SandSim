@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define SS_ABI_VERSION 12
+#define SS_ABI_VERSION 13
 
 #if defined(_WIN32)
 #define SS_API __declspec(dllexport)
@@ -366,6 +366,21 @@ SS_API int ss_post_scan(const ss_esolve *c, float *peak_t, const int32_t *ev, co
                         float liquid_grow_speed);
 /* PostSubstep's bond test: the failing bonds of bonds[0..nb), in order, into out; returns the count. */
 SS_API int ss_bond_failures(const ss_esolve *c, const int32_t *bonds, int32_t nb, int32_t *out);
+
+/* ------------------------------------------------------------------------------------------------ health */
+
+/* Simulation.CompAgg arrays (one chunk's sums), nc components. */
+typedef struct ss_hagg {
+    float *mass, *half_bonds, *contents, *max_t, *sum_mt, *solid_m, *heat_m, *dmg_m, *cells_f;
+    int32_t *cells, *base_cells, *exposed;
+} ss_hagg;
+/* GridAgg over cells [i0, i1): comp, bonds, damage per cell; gas_total and home_comp of the gas field; soften_k per
+ * material (HeatFraction). Same operations and order as the C# loop. */
+/* max(0, v[0..n)) (MaxCompId's grid pass) */
+SS_API int ss_max_i16(const int16_t *v, int32_t n);
+SS_API int ss_health_grid(const ss_world *w, const ss_mats *m, const int16_t *comp, const uint8_t *bonds, const float *damage,
+                          const float *gas_total, const int16_t *home_comp, const float *soften_k, int32_t nc, int32_t i0,
+                          int32_t i1, ss_hagg *a);
 
 /* ------------------------------------------------------------------------------------------------ misc */
 

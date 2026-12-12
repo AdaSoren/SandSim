@@ -316,6 +316,35 @@ public sealed unsafe partial class Simulation
         }
     }
 
+    /// <summary>GridAgg over cells [i0, i1) in C (native/src/health.c), into pa.</summary>
+    private void GridAggC(CompAgg pa, int nc, int i0, int i1)
+    {
+        int r;
+        fixed (short* mat = W.Mat, comp = W.Comp, home = Gas.HomeComp) fixed (CellKind* kind = W.Kind) fixed (byte* bonds = W.Bonds)
+        fixed (float* mass = W.Mass, energy = W.Energy, peak = W.PeakT, dmg = W.Damage, gtot = Gas.Total)
+        fixed (int* body = W.BodyAt, owner = W.TileOwner, tidx = W.TileIdx)
+        fixed (float* cps = _nmCpS, cpl = _nmCpL, cv = _nmCv, melt = _nmMelt, boil = _nmBoil, lf = _nmLf, ems = _nmEms, eme = _nmEme,
+            ebs = _nmEbs, ebe = _nmEbe, soft = _nmSoft)
+        fixed (float* am = pa.Mass, ahb = pa.HalfBonds, acon = pa.Contents, amax = pa.MaxT, asmt = pa.SumMT, asol = pa.SolidM, aheat = pa.HeatM,
+            admg = pa.DmgM, acf = pa.CellsF)
+        fixed (int* acel = pa.Cells, abase = pa.BaseCells, aexp = pa.Exposed)
+        {
+            var w = NativeWorld(mat, (byte*)kind, mass, energy, peak, body, owner, tidx);
+            var m = new CNative.Mats
+            {
+                Count = Mats.Count, CpSolid = cps, CpLiquid = cpl, CvGas = cv, MeltK = melt, BoilK = boil, LatentFusion = lf,
+                EMeltStart = ems, EMeltEnd = eme, EBoilStart = ebs, EBoilEnd = ebe,
+            };
+            var a = new CNative.HAgg
+            {
+                Mass = am, HalfBonds = ahb, Contents = acon, MaxT = amax, SumMT = asmt, SolidM = asol, HeatM = aheat, DmgM = admg, CellsF = acf,
+                Cells = acel, BaseCells = abase, Exposed = aexp,
+            };
+            r = CNative.ss_health_grid(&w, &m, comp, bonds, dmg, gtot, home, soft, nc, i0, i1, &a);
+        }
+        if (r != 0) throw new InvalidOperationException("ss_health_grid failed");
+    }
+
     /// <summary>PostSubstep's bond test in C: the failing bonds in _actBonds order, then BreakBond on each.</summary>
     private void BondFailuresC()
     {

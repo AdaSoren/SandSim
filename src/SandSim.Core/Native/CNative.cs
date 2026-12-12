@@ -12,7 +12,7 @@ namespace SandSim.Core.Native;
 /// </summary>
 public static unsafe class CNative
 {
-    public const int AbiVersion = 12;
+    public const int AbiVersion = 13;
     private const string Lib = "sandsim_c";
 
     static CNative()
@@ -320,6 +320,17 @@ public static unsafe class CNative
     [DllImport(Lib)] public static extern int ss_post_scan(ESolve* c, float* peakT, int* ev, byte* kind, int* bodyAt, int* dyn, int start, int nd,
         float x0, float y0, float x1, float y1, float liquidGrowSpeed);
     [DllImport(Lib)] public static extern int ss_bond_failures(ESolve* c, int* bonds, int nb, int* outp);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct HAgg
+    {
+        public float* Mass, HalfBonds, Contents, MaxT, SumMT, SolidM, HeatM, DmgM, CellsF;
+        public int* Cells, BaseCells, Exposed;
+    }
+
+    [DllImport(Lib)] public static extern int ss_max_i16(short* v, int n);
+    [DllImport(Lib)] public static extern int ss_health_grid(World* w, Mats* m, short* comp, byte* bonds, float* damage, float* gasTotal,
+        short* homeComp, float* softenK, int nc, int i0, int i1, HAgg* a);
 
     [DllImport(Lib)] public static extern int ss_abi_version();
     [DllImport(Lib)] public static extern IntPtr ss_build_info();

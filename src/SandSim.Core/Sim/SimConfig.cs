@@ -33,6 +33,8 @@ public sealed class SimConfig
     /// <summary>Event solver: bond preparation, the bond and contact passes (strips and edges) and the bond-failure test
     /// in C (same floats; releases of pinned ends call back into the C# TryRelease).</summary>
     public bool CSolve { get; set; } = true;
+    /// <summary>Component health: the grid pass of AggregateComponents (frames, reports) in C (same sums).</summary>
+    public bool CHealth { get; set; } = true;
 
     public float SlabDepthM { get; set; } = 0.01f;
     public int TileCells { get; set; } = 4;
