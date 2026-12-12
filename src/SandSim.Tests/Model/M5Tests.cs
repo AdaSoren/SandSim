@@ -113,7 +113,9 @@ public class M5Tests
         // Hydrogen-rich mixture (H2 : O2 about 2.4 : 1 by moles), so oxygen runs out first. Hot air lights it.
         using var air = Box("j1-air", "air@101325@293;lh2@50000@293", "air@101325@1500");
         var a0 = air.ReadAudit();
-        var r = Burn(air, 1.0);
+        // The fire is out before t 0.2 s; 0.5 s (was 1.0 s; J1_T overrides) still leaves 0.3 s of no release for the
+        // "went out" check over the last 0.2 s.
+        var r = Burn(air, double.Parse(Environment.GetEnvironmentVariable("J1_T") ?? "0.5"));
         _log.WriteLine($"J1 air: released {r.Released / 1e3:F1} kJ, O2 {r.O2Start * 1e3:F2} -> {r.O2End * 1e3:F4} g, H2 {r.H2Start * 1e3:F3} -> {r.H2End * 1e3:F3} g, " +
                        $"peak gas {r.PeakT:F0} K, mean gas at end {r.MeanTEnd:F0} K, released in the last 0.2 s {r.LastRelease:E2} J");
         Kit.AssertAuditClean(air, a0, _log);
