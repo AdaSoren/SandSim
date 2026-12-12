@@ -23,7 +23,7 @@ internal static class DeepCopier
         typeof(SimConfig), typeof(HealthConfig), typeof(Harness.SceneSpec),
     };
 
-    private static readonly Dictionary<Type, FieldInfo[]> FieldCache = new();
+    private static readonly Dictionary<Type, (FieldInfo F, bool Skip)[]> FieldCache = new();
 
     public static T Copy<T>(T source) where T : class
     {
@@ -45,15 +45,17 @@ internal static class DeepCopier
         }
     }
 
-    private static FieldInfo[] Fields(Type t)
+    /// <summary>The instance fields of t (base classes included), each with whether it is [NoDeepCopy] (looked up once
+    /// per type, not per copied object).</summary>
+    private static (FieldInfo F, bool Skip)[] Fields(Type t)
     {
         lock (FieldCache)
         {
             if (FieldCache.TryGetValue(t, out var fs)) return fs;
-            var list = new List<FieldInfo>();
+            var list = new List<(FieldInfo, bool)>();
             for (var c = t; c != null && c != typeof(object); c = c.BaseType)
                 foreach (var f in c.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
-                    list.Add(f);
+                    list.Add((f, f.IsDefined(typeof(NoDeepCopyAttribute), false)));
             fs = list.ToArray();
             FieldCache[t] = fs;
             return fs;
@@ -84,9 +86,9 @@ internal static class DeepCopier
         }
         var n = RuntimeHelpers.GetUninitializedObject(t);
         if (!t.IsValueType) map[o] = n;
-        foreach (var f in Fields(t))
+        foreach (var (f, skip) in Fields(t))
         {
-            if (f.IsDefined(typeof(NoDeepCopyAttribute), false))
+            if (skip)
             {
                 // Scratch arrays come back empty (code that uses them re-allocates on a length mismatch).
                 if (f.FieldType.IsArray) f.SetValue(n, Array.CreateInstance(f.FieldType.GetElementType()!, 0));
