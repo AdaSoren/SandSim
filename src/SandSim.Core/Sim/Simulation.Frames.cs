@@ -46,18 +46,22 @@ public sealed partial class Simulation
         }
         Array.Clear(_oM, 0, n); Array.Clear(_oMT, 0, n); Array.Clear(_oBest, 0, n); Array.Clear(_oDm, 0, n); Array.Clear(_oSp, 0, n);
         Array.Clear(_oMat, 0, n); Array.Clear(_oComp, 0, n); Array.Clear(_oBody, 0, n);
-        // Base cells.
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-            {
-                int c = W.Idx(x0 + x, y0 + y);
-                float m = W.Mass[c];
-                if (m <= 0) continue;
-                int o = y * w + x;
-                var md = Mats[W.Mat[c]];
-                float sp = W.Kind[c] == CellKind.Solid ? 0 : MathF.Sqrt((float)W.Vx[c] * W.Vx[c] + (float)W.Vy[c] * W.Vy[c]);
-                Accumulate(o, m, md.TemperatureFromE(W.Energy[c] / m), W.Mat[c], W.Comp[c], W.Damage[c], sp, 0);
-            }
+        // Base cells (each writes only its own view cell, so rows may run in parallel; the result is the same).
+        void BaseRows(int ya, int yb)
+        {
+            for (int y = ya; y < yb; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int c = W.Idx(x0 + x, y0 + y);
+                    float m = W.Mass[c];
+                    if (m <= 0) continue;
+                    int o = y * w + x;
+                    var md = Mats[W.Mat[c]];
+                    float sp = W.Kind[c] == CellKind.Solid ? 0 : MathF.Sqrt((float)W.Vx[c] * W.Vx[c] + (float)W.Vy[c] * W.Vy[c]);
+                    Accumulate(o, m, md.TemperatureFromE(W.Energy[c] / m), W.Mat[c], W.Comp[c], W.Damage[c], sp, 0);
+                }
+        }
+        RenderRows(h, n, BaseRows);
         _bodySize.Clear();
         foreach (var b in Bodies) _bodySize[b.Id] = b.Count;
         for (int i = 0; i < P.Count; i++)
@@ -131,7 +135,9 @@ public sealed partial class Simulation
         float vol = W.CellVolume;
         bool anyDust = AnyDustSpecies();
         var dustDest = dest.Length > DustSlot ? dest[DustSlot] : null; // event frames leave it null while there is no dust
-        for (int y = 0; y < h; y++)
+        void OutRows(int ya, int yb)
+        {
+        for (int y = ya; y < yb; y++)
             for (int x = 0; x < w; x++)
             {
                 int o = y * w + x;
@@ -167,6 +173,20 @@ public sealed partial class Simulation
                 dest[7][o] = dest[0][o];
                 if (dustDest != null) dustDest[o] = g > 0 && anyDust ? DustValue(c, vol) : 0f;
             }
+        }
+        RenderRows(h, n, OutRows); // per view cell, independent: parallel rows give the same overlays
+    }
+
+    /// <summary>Rects of at least this many view cells render in parallel (tests lower it to cover small scenes).</summary>
+    public int RenderParallelMinCells = 1 << 16;
+
+    /// <summary>Run rows [0, h) of a render pass, in parallel bands on the model's workers for a large rect (a full
+    /// view-grid read) and serially otherwise. The passes write only their own cells, so the output is identical.</summary>
+    private void RenderRows(int h, int n, Action<int, int> rows)
+    {
+        if (Workers <= 1 || n < RenderParallelMinCells || h < 2) { rows(0, h); return; }
+        int bands = Math.Min(h, Workers * 4);
+        System.Threading.Tasks.Parallel.For(0, bands, _par, b => rows((int)((long)h * b / bands), (int)((long)h * (b + 1) / bands)));
     }
 
     /// <summary>True once the gas field holds a dust species (event frames and backgrounds only store the Dust overlay then).</summary>
