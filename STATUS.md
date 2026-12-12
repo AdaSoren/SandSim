@@ -65,7 +65,9 @@ behaviour: every fragment stays a rigid body); `DustCondense=False` stops vapour
 - Fast: `dotnet test src/SandSim.Tests -c Release --filter "Speed!=slow&Speed!=tool"`: 176 pass (~50 s; 165 before
   the dust work, plus 11 in DustTests).
   The native parity tests also switch CSolve/CHealth and assert that the C solve ran.
-- Slow: `dotnet test src/SandSim.Tests -c Release --filter "Speed=slow"`: 40 pass (pass 2: a3a9480 in 46 min, cf05838 in 41 min).
+- Slow: `dotnet test src/SandSim.Tests -c Release --filter "Speed=slow"`: 40 pass (pass 2: a3a9480 in 46 min, cf05838 in 41 min); dust job: 2b41380 in 13 min, 38 pass;
+  the two k2-6 bay hits failed "no debris" because their fragments now become dust; the check now accepts fragment
+  bodies or fragment dust, and both pass at the next commit).
 - C: `ctest --test-dir native/build -L fast`.
 
 ## Dust and smoke (branch feature/dust-smoke)

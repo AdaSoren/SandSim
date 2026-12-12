@@ -94,6 +94,8 @@ public class M6Tests
     {
         /// <summary>Component of the first ship matter on the first projectile's path (the ship as it was at the start).</summary>
         public string FirstHit { get; init; } = "";
+        /// <summary>Mass of fragments that became suspended dust (Simulation.DustFromFragmentsKg).</summary>
+        public double FragmentDustKg { get; init; }
         /// <summary>The run had the M6b sleep rules on for liquids.</summary>
         public bool LiquidsSlept { get; init; }
         /// <summary>M6f: VaporisedMass at the end (kg), the size of the float counters behind <see cref="Vaporised"/>.</summary>
@@ -330,6 +332,7 @@ public class M6Tests
             FirstHit = sc.Events.OfType<ProjectileSpec>().Select(p => FirstOnPath(s, p, ship, comp0)).FirstOrDefault() ?? "",
             LiquidsSlept = s.Cfg.SleepEnabled && s.Cfg.SleepLiquids,
             VapourCounterKg = s.VaporisedMass,
+            FragmentDustKg = s.DustFromFragmentsKg,
         };
         if (run.FirstHit != "") log.WriteLine($"   first ship matter on the projectile's path: {run.FirstHit}");
         log.WriteLine($"{file}: {sc.Expect}");
@@ -401,7 +404,8 @@ public class M6Tests
             case "k2-6-8kms-bay.json":
             case "k2-6-15kms-bay.json":
                 Assert.True(r.Vaporised > 0, "no vapour");
-                Assert.True(r.Bodies > 0, "no debris");
+                // debris: fragment bodies, or (dust job) fragments under DustMaxMassKg that became suspended dust
+                Assert.True(r.Bodies > 0 || r.FragmentDustKg > 0, "no debris (no fragment bodies and no fragment dust)");
                 break;
         }
         // K3: no event frame covers more than 30% of the ship (the 1 MJ blast may need more).
