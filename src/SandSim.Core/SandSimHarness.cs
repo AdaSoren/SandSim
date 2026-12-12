@@ -148,6 +148,7 @@ public sealed class SandSimHarness : ISimHarness
         var (vx, vy) = _sim.CellVelocity(x, y);
         info.VelocityXMs = vx; info.VelocityYMs = vy;
         info.RefineFactor = _sim.RefineFactorAt(x, y);
+        info.Composition = _sim.CellComposition(x, y);
         return info;
     }
 

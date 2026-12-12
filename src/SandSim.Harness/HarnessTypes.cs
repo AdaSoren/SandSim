@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
 namespace SandSim.Core.Harness;
@@ -135,7 +136,21 @@ public readonly record struct SceneInfo(string Id, string Description);
 /// <summary>Describes an overlay so tools can draw a legend.</summary>
 public readonly record struct OverlayInfo(OverlayKind Kind, string Units, bool Categorical, double SuggestedMin, double SuggestedMax, bool LogScale);
 
-/// <summary>Everything known about one view-grid cell. Blittable.</summary>
+/// <summary>Phase of one part of a cell's contents (<see cref="CellComponentInfo"/>).</summary>
+public enum CellComponentKind : int
+{
+    Solid = 0,
+    Liquid = 1,
+    Gas = 2,
+    /// <summary>Dust or smoke suspended in the cell's gas.</summary>
+    Dust = 3,
+}
+
+/// <summary>Extension: one species in a cell's contents. Fraction is this part's share (0..1) of the listed total.</summary>
+public readonly record struct CellComponentInfo(string Name, CellComponentKind Kind, double MassKg, double Fraction);
+
+/// <summary>Everything known about one view-grid cell. All value fields, except the optional
+/// <see cref="Composition"/> list (null unless the sim fills it); nothing marshals or copies this struct as bytes.</summary>
 [StructLayout(LayoutKind.Sequential, Pack = 8)]
 public struct CellInfo
 {
@@ -162,6 +177,9 @@ public struct CellInfo
     public double VelocityYMs;
     /// <summary>Mass of this cell's material, kg (NaN if unknown).</summary>
     public double MassKg;
+    /// <summary>Extension (optional): what the cell holds, one entry per species and phase (solid or liquid matter, gas
+    /// species, suspended dust). Null when the sim does not report it (older models, recorded frames).</summary>
+    public IReadOnlyList<CellComponentInfo>? Composition;
 }
 
 /// <summary>What a paint operation does.</summary>

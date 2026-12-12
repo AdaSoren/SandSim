@@ -29,6 +29,67 @@ public sealed partial class Simulation
         return m > 0 ? (px / m, py / m) : (0, 0);
     }
 
+    /// <summary>Parts below this mass (kg) are numerical leftovers and are not listed by <see cref="CellComposition"/>.</summary>
+    public const double CompositionMinKg = 1e-12;
+
+    /// <summary>What view cell (x, y) holds, one entry per material and phase, heaviest first: the base cell's matter,
+    /// body cells and event particles over it (a refined cell: the whole block, as MassInRect counts it), every gas and
+    /// suspended dust species, and a settled-dust bed (listed as "name (settled)": not in MassInRect). Fractions are
+    /// shares of the listed total. Reads only; one cell, so cheap enough for the Inspect tool.</summary>
+    public List<CellComponentInfo> CellComposition(int x, int y)
+    {
+        var parts = new List<(int Mat, CellComponentKind Kind, double M, bool Bed)>();
+        void Add(int mat, CellComponentKind kind, double m, bool bed = false)
+        {
+            if (!(m > 0)) return;
+            for (int k = 0; k < parts.Count; k++)
+                if (parts[k].Mat == mat && parts[k].Kind == kind && parts[k].Bed == bed) { parts[k] = (mat, kind, parts[k].M + m, bed); return; }
+            parts.Add((mat, kind, m, bed));
+        }
+        var list = new List<CellComponentInfo>();
+        if (!W.InGrid(x, y)) return list;
+        int c = W.Idx(x, y);
+        if (W.Mass[c] > 0) Add(W.Mat[c], W.Kind[c] == CellKind.Liquid ? CellComponentKind.Liquid : CellComponentKind.Solid, W.Mass[c]);
+        foreach (var b in Bodies)
+        {
+            float r = b.Radius;
+            W.CellAt(b.X - r, b.Y + r, out int bx0, out int by0);
+            W.CellAt(b.X + r, b.Y - r, out int bx1, out int by1);
+            if (bx1 < x || by1 < y || bx0 > x || by0 > y) continue;
+            float cs = MathF.Cos(b.Angle), sn = MathF.Sin(b.Angle);
+            for (int k = 0; k < b.Count; k++)
+            {
+                float wx = b.X + cs * b.Lx[k] - sn * b.Ly[k], wy = b.Y + sn * b.Lx[k] + cs * b.Ly[k];
+                if (!W.CellAt(wx, wy, out int cx, out int cy) || cx != x || cy != y) continue;
+                Add(b.Mat[k], CellComponentKind.Solid, b.M[k]);
+            }
+        }
+        for (int i = 0; i < P.Count; i++)
+        {
+            if ((P.Flags[i] & PFlags.Dead) != 0) continue;
+            if (!W.CellAt(P.X[i], P.Y[i], out int cx, out int cy) || cx != x || cy != y) continue;
+            var kind = (P.Flags[i] & PFlags.Vapour) != 0 ? CellComponentKind.Gas
+                : (P.Flags[i] & PFlags.Liquid) != 0 ? CellComponentKind.Liquid : CellComponentKind.Solid;
+            Add(P.Mat[i], kind, P.M[i]);
+        }
+        for (int s = 0; s < Gas.Species.Count; s++)
+        {
+            int mat = Gas.Species[s];
+            Add(mat, Mats[mat].Particulate ? CellComponentKind.Dust : CellComponentKind.Gas, Gas.Rho[s][c]);
+        }
+        if (_bedM.Length == W.N && _bedM[c] > 0) Add(_bedMat[c], CellComponentKind.Solid, _bedM[c], bed: true);
+        double total = 0;
+        foreach (var p in parts) if (p.M >= CompositionMinKg) total += p.M;
+        foreach (var p in parts)
+        {
+            if (p.M < CompositionMinKg) continue;
+            string name = p.Bed ? Mats[p.Mat].Name + " (settled)" : Mats[p.Mat].Name;
+            list.Add(new CellComponentInfo(name, p.Kind, p.M, p.M / total));
+        }
+        list.Sort((a, b) => b.MassKg.CompareTo(a.MassKg));
+        return list;
+    }
+
     /// <summary>Refinement factor (particles per view-cell edge) at a view cell: 1 outside event regions.</summary>
     public int RefineFactorAt(int x, int y)
     {
