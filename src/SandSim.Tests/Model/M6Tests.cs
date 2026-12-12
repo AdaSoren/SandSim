@@ -297,7 +297,7 @@ public class M6Tests
                 foreach (var e in s.Events)
                 {
                     nf += e.Frames.Count;
-                    foreach (var f in e.Frames) if (f.Overlays != null) foreach (var o in f.Overlays) fb += o.Length * 4L;
+                    foreach (var f in e.Frames) if (f.Overlays != null) foreach (var o in f.Overlays) fb += (o?.Length ?? 0) * 4L;
                     if (e.Background != null) bg++;
                 }
                 System.IO.File.AppendAllText(progress, $"t {sim.SimTime:F4} of {sc.DurationS} wall {sw.Elapsed.TotalSeconds:F0} s: rss {Environment.WorkingSet >> 20} MB, managed {GC.GetTotalMemory(false) >> 20} MB; " +
@@ -613,7 +613,7 @@ public class ShipMemoryProbe
                 foreach (var ev in s.Events)
                 {
                     frames += ev.Frames.Count;
-                    foreach (var f in ev.Frames) foreach (var o in f.Overlays) fbytes += o.Length * 4L;
+                    foreach (var f in ev.Frames) foreach (var o in f.Overlays) fbytes += (o?.Length ?? 0) * 4L;
                     if (ev.Background != null) bgs++;
                 }
                 System.IO.File.AppendAllText(outPath, $"t {sim.SimTime:F3} wall {sw.Elapsed.TotalSeconds:F0} s: managed {GC.GetTotalMemory(false) >> 20} MB, rss {Environment.WorkingSet >> 20} MB; " +

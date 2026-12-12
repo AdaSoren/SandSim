@@ -351,4 +351,33 @@ public class DustTests
         Assert.NotEqual(under.AsSpan(c * 4, 3).ToArray(), over.AsSpan(c * 4, 3).ToArray());
         Assert.Equal(under.AsSpan(clear * 4, 4).ToArray(), over.AsSpan(clear * 4, 4).ToArray());
     }
+
+    [Fact, Trait("Speed", "fast")]
+    public void Dense_dust_with_a_trace_of_gas_next_to_vacuum_keeps_a_normal_gas_step()
+    {
+        // A pocket of thin air loaded with 500 kg/m^3 of rock dust, in a vacuum box: gamma of the mix is ~1.00002.
+        // The vacuum escape speed 2c/(gamma-1) used to come out at ~1e5 m/s and the gas took tens of thousands of
+        // sub-steps per step (seen in the heavy-rod and battle benchmarks); gamma-1 is floored at 0.1 now.
+        using var sim = LoadSpec("""
+        {
+          "id": "dust-vacuum-pocket", "description": "dusty pocket in vacuum",
+          "widthM": 0.8, "heightM": 0.6, "cellSizeM": 0.02, "originXM": 0, "originYM": 0,
+          "gravity": { "kind": "none" }, "exterior": "vacuum", "defaultTemperatureK": 293,
+          "components": [ { "tag": "box" }, { "tag": "gas" } ],
+          "ops": [
+            { "label": "box", "component": "box", "xM": 0.1, "yM": 0.1, "wM": 0.6, "hM": 0.4, "thicknessM": 0.02, "material": "aluminium", "bond": "structure", "op": "shell" },
+            { "label": "pocket", "component": "gas", "xM": 0.30, "yM": 0.24, "wM": 0.10, "hM": 0.10, "species": "air", "pressurePa": 2000, "temperatureK": 293, "op": "gas" }
+          ]
+        }
+        """);
+        var s = sim.Sim;
+        s.AddDustRect(0.30, 0.24, 0.10, 0.10, s.Mats.IdOf("rock"), 500, 293);
+        var a0 = sim.ReadAudit();
+        long c0 = s.GasCycles;
+        for (int k = 0; k < 5; k++) Assert.Equal(StepStatus.Ok, sim.Step(0.002).Status);
+        long cycles = s.GasCycles - c0;
+        _log.WriteLine($"gas cycles for 10 ms: {cycles}; dust {Species(s, "rock_dust"):E4} kg");
+        Assert.True(cycles < 2000, $"gas step collapsed: {cycles} cycles in 10 ms");
+        Kit.AssertAuditClean(sim, a0, _log);
+    }
 }

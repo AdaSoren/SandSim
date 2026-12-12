@@ -129,8 +129,8 @@ public sealed partial class Simulation
             }
         }
         float vol = W.CellVolume;
-        bool anyDust = false;
-        foreach (int sp in Gas.Species) anyDust |= Mats[sp].Particulate;
+        bool anyDust = AnyDustSpecies();
+        var dustDest = dest.Length > DustSlot ? dest[DustSlot] : null; // event frames leave it null while there is no dust
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {
@@ -165,8 +165,24 @@ public sealed partial class Simulation
                 }
                 dest[2][o] = pres;
                 dest[7][o] = dest[0][o];
-                dest[DustSlot][o] = g > 0 && anyDust ? DustValue(c, vol) : 0f;
+                if (dustDest != null) dustDest[o] = g > 0 && anyDust ? DustValue(c, vol) : 0f;
             }
+    }
+
+    /// <summary>True once the gas field holds a dust species (event frames and backgrounds only store the Dust overlay then).</summary>
+    public bool AnyDustSpecies()
+    {
+        foreach (int sp in Gas.Species) if (Mats[sp].Particulate) return true;
+        return false;
+    }
+
+    /// <summary>Overlay arrays for a w x h rect; the Dust slot only when there is dust (saves a tenth of frame memory).</summary>
+    private float[][] NewOverlayArrays(int n)
+    {
+        var a = new float[OverlayCount][];
+        bool dust = AnyDustSpecies();
+        for (int k = 0; k < OverlayCount; k++) a[k] = k == DustSlot && !dust ? null! : new float[n];
+        return a;
     }
 
     /// <summary>Dust overlay value for gas cell c: the dominant suspended dust material plus its concentration, packed
@@ -216,8 +232,7 @@ public sealed partial class Simulation
 
     internal FrameBackground CaptureBackground()
     {
-        var bg = new FrameBackground { Overlays = new float[OverlayCount][] };
-        for (int k = 0; k < OverlayCount; k++) bg.Overlays[k] = new float[W.N];
+        var bg = new FrameBackground { Overlays = NewOverlayArrays(W.N) };
         Render(0, 0, W.W, W.H, bg.Overlays);
         return bg;
     }
@@ -328,8 +343,7 @@ public sealed partial class Simulation
         if (cropped)
         {
             f.X0 = x0; f.Y0 = y0; f.W = w; f.H = h; f.CropBy = (int[])CropBy.Clone();
-            f.Overlays = new float[OverlayCount][];
-            for (int k = 0; k < OverlayCount; k++) f.Overlays[k] = new float[w * h];
+            f.Overlays = NewOverlayArrays(w * h);
             Render(x0, y0, w, h, f.Overlays);
             ev.LargestFrameCells = Math.Max(ev.LargestFrameCells, w * h);
             f.Rects.Add(new DebugRect(x0, y0, w, h, DebugRectKind.EventFrame, ev.Id));
@@ -349,7 +363,7 @@ public sealed partial class Simulation
         SimProf.Add(34, r0);
         // At most MaxFramesPerEvent frames, and at most FrameBudgetBytes of overlays per event (a blast frame covering a
         // ship bay is over 1 MB).
-        long frameBytes = Math.Max(1L, (long)f.W * f.H * OverlayCount * sizeof(float));
+        long frameBytes = Math.Max(1L, (long)f.W * f.H * (f.Overlays?.Count(a => a != null) ?? 0) * sizeof(float));
         int cap = (int)Math.Max(8, Math.Min(Cfg.MaxFramesPerEvent, Cfg.FrameBudgetBytes / frameBytes));
         // Projectiles keep their approach whole (until contact); sources (lasers, blasts) never contact, so their frames
         // are thinned from the second one on (otherwise a long source event keeps every frame).
@@ -398,17 +412,21 @@ public sealed partial class Simulation
         if (ev.Background != null) bg = ev.Background.Overlays;
         else
         {
-            bg = new float[OverlayCount][];
-            for (int k = 0; k < OverlayCount; k++) bg[k] = new float[W.N];
+            bg = NewOverlayArrays(W.N);
             Render(0, 0, W.W, W.H, bg);
         }
         foreach (var kind in SupportedOverlays)
         {
             int k = OverlaySlot(kind);
-            var a = (float[])bg[k].Clone();
+            bool inFrame = f.W > 0 && f.Overlays[k] != null;
+            if (bg[k] == null && !inFrame) continue; // no dust anywhere: the snapshot has no Dust overlay (readers treat it as none)
+            var a = bg[k] != null ? (float[])bg[k].Clone() : new float[W.N];
             if (f.W > 0)
                 for (int y = 0; y < f.H; y++)
-                    Array.Copy(f.Overlays[k], y * f.W, a, (f.Y0 + y) * W.W + f.X0, f.W);
+                {
+                    if (inFrame) Array.Copy(f.Overlays[k], y * f.W, a, (f.Y0 + y) * W.W + f.X0, f.W);
+                    else Array.Clear(a, (f.Y0 + y) * W.W + f.X0, f.W);
+                }
             snap.Overlays[kind] = a;
         }
         snap.Rects.AddRange(f.Rects);

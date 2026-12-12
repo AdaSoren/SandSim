@@ -246,6 +246,7 @@ public sealed partial class SimWindow : SDL3Window
             var src = _overlay is OverlayKind.ChunkDebug ? OverlayKind.Material : _overlay;
             ok = frame.Overlays.TryGetValue(src, out var data) && data.Length >= g.CellCount;
             if (ok) data.AsSpan(0, g.CellCount).CopyTo(_field);
+            else if (src == OverlayKind.Dust) { Array.Clear(_field); ok = true; } // frames store Dust only once there is dust
         }
         else
         {
