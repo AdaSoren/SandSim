@@ -29,6 +29,7 @@ and 6 threads).
 | 17 | Dust species: generated `<name>_dust` materials with no gas pressure; carbon/soot (branch feature/dust-smoke) | done |
 | 18 | Dust settling into rubble piles, fragments to dust, dust fires and soot, C settling kernel (CDust, ABI 14) | done |
 | 19 | Dust overlay (see-through over the material view), in the model and the workbench | done |
+| 20 | Sandbox fixes and fuels: brush placement modes, loose cells fall from rest, glass windows, Spark tool, RP-1 and wood, lakes, gravity readout (branch feature/sandbox-fixes-and-fuels) | done |
 
 Event solver in C: the C pass calls back into C# (`ReleaseCb`, an `UnmanagedCallersOnly` function pointer) for the
 rare release that changes state (waking a sleeper, freeing a held cell); the post-step scan hands back to the C#
@@ -62,8 +63,8 @@ behaviour: every fragment stays a rigid body); `DustCondense=False` stops vapour
 
 ## Tests
 
-- Fast: `dotnet test src/SandSim.Tests -c Release --filter "Speed!=slow&Speed!=tool"`: 176 pass (~50 s; 165 before
-  the dust work, plus 11 in DustTests).
+- Fast: `dotnet test src/SandSim.Tests -c Release --filter "Speed!=slow&Speed!=tool"`: 190 pass (~70 s; 176 before
+  the sandbox-fixes job, 165 before the dust work).
   The native parity tests also switch CSolve/CHealth and assert that the C solve ran.
 - Slow: `dotnet test src/SandSim.Tests -c Release --filter "Speed=slow"`: 40 pass (pass 2: a3a9480 in 46 min, cf05838 in 41 min); dust job: 2b41380 in 13 min, 38 pass;
   the two k2-6 bay hits failed "no debris" because their fragments now become dust; the check now accepts fragment
@@ -145,3 +146,80 @@ came out at about 1e6 m/s. The gas sub-step collapsed, to 100k sub-steps in some
 Workbench note: switching models/claude-v2-c/model.json to an older branch does not rebuild the plugin. The git
 archive export stamps files with the commit time, so the old outputs look newer. Delete the plugin's obj/ and
 bin/Release first (dust-smoke-job/dsbench.sh did this for the paired runs).
+
+## Sandbox fixes and fuels (branch feature/sandbox-fixes-and-fuels)
+
+What changed for each item of the brief, and what was found. User-facing details are in README.md ("Sandbox tools,
+glass and fuels").
+
+1. **Powdered copper hung in mid-air: confirmed.** Paint placed every cell as an anchored solid, and turned dust
+   materials back into their source metal. Fixed with brush placement modes (Solid / Loose / Dust / Auto) in
+   `PaintOp`, `Simulation.Paint` and the workbench brush panel. A dust material asked for as Solid becomes Dust.
+2. **Air band in the water tank never moved: confirmed.** A resting loose or liquid cell gained only ½·g·dt² of fall
+   distance per step (about 50 s to its first move). Now it uses the speed of a body that has fallen that far from
+   rest, sqrt(v² + 2·g·travel), and a blocked cell restarts from 0. Changed in both C# StepLoose and
+   `native/src/loose.c`; the parity tests pass. Clean air got a little faster (resting cells try to move less
+   often).
+3. **NaN-temperature vacuum cell: not reproduced.** Forty copper and copper-dust strokes over the planet-city air,
+   with 0.1 s of stepping, leave every overlay finite (`Planet_city_brush_strokes_leave_no_nan_cells`, slow). A
+   vacuum cell (no matter at all) has temperature NaN by design. A new check, `AssertFinite`, also fails any gas
+   cell with mass but no species. Every brush mode is tested for finite values on a small scene (fast).
+4. **Windows did not break: confirmed.** The windows were alumina ceramic at 300 MPa. Added `glass` (soda-lime,
+   40 MPa) and made tower A's windows glass in planet-city and its three variants (regenerated). In `GlassTests`, a
+   0.1 kg rock at 140 m/s cracks glass and leaves ceramic at health 1. The 0.85 kg rock at 300 m/s wrecks glass
+   (health 0.0) and cracks ceramic as well (health 0.72). Block D's roof lights are still ceramic.
+5. **Hot dusty cloud slowdown: a real blast wave, not a solver collapse.** The heat brush put +3000 K on about 500
+   cells, about 1 MPa. The wave wakes the sleeping atmosphere tile by tile: active gas tiles go from 1,164 to about
+   33,000 by t = 0.42 s, and gas is about 95 % of the step. Sub-steps stay at about 20 per step.
+   - The same happens with `DustCondense=False`, and a looser sleep tolerance does not help.
+   - The "0.1 µs smallest sub-step" is the last sub-step of each step, which only takes the time left over. It is
+     harmless.
+   - Repro speed (SandboxDiag.HotCloud, tool): 42 ms/step at t = 0.07 s, rising to 525 ms/step at 0.52 s. The
+     limit is a fully awake atmosphere.
+   - No change was made, so this speed is the same before and after.
+   - Regression test (fast): a dusty hot spot needs at most 1.5 times the sub-steps of a dust-free one (measured
+     1.28 times).
+6. **Gravity readout:** shown in the workbench LIVE label and Sim panel, and printed by `Runner pack info`.
+7. **Spark tool and fuels:**
+   - A spark raises its cells to 1400 K (condensed non-fuels stop 1 K below melting) and marks them lit for 0.2 s,
+     so chemistry treats them as burning. Its energy is booked as injected.
+   - New materials: `rp1` (liquid) and `wood` (solid, pyrolyses into wood gas plus 25 % char).
+   - New reactions: `rp1-oxygen`, `wood-gas-oxygen` and `char-oxygen` (a surface reaction, the new
+     `"surface": true` kind).
+   - Code: `Simulation.Fuels.cs`, plus hooks in PhaseChanges (both the C# and C paths) and in StepChemistry.
+   - FuelTests (fast):
+     - RP-1 puddle and spark: 0.15 g burned, peak 3305 K, soot made, oxygen used.
+     - Wood and spark: about 10 g pyrolysed, 2.4 g char, 0.6 g wood gas burned.
+     - Wood in nitrogen only chars.
+     - Nothing burns without a spark.
+     - A spark lights plastic dust and hydrogen; on inert matter it only makes booked heat.
+8. **Lakes** in planet-city-atmosphere and planet-city-dome (workbench generator):
+   - The lake is 22 m wide and 3.5 m deep, with a bonded rock bed.
+   - The dome is wider (inner radius 67 m, was 52) and its centre is 15 m left of the city. The old dome left only
+     6 m on each side of the city, so a lake could not fit inside it.
+   - **Found while doing this:** dry air over water evaporated it at once. The 2 % pressure kick woke the whole
+     atmosphere, and clean air went from 12 to 440 ms/step.
+   - Fix: at load, the gas touching a liquid surface starts saturated (`SaturateLiquidSurfacesAtLoad`, default
+     on). It affects every scene with liquid next to gas, including the tower A tank.
+   - LakeTests (slow): 2 s at rest in each scene. The water mass changes by −0.0002 %, the water does not move, and
+     the audit is clean.
+   - The big-hit rod (planet-city-big-hit, moved with the city) with and without the lake: tower A health 0.685 and
+     0.682, 569 and 572 bonds. Fracture is chaotic, so the check is a 2 % band.
+
+Speed, 3 s clean-air hold of planet-city-atmosphere (workbench runner, Release, 6 threads; same machine, one run
+each, sandbox-fixes-job/bench, not committed):
+- Before (2e051e1): 13 ms/step, 46.1 s, peak 730 MB.
+- After the loose fix: 11–12 ms/step, 40.6 s, peak 741 MB.
+- Final, with the lake: 13 ms/step, 46.6 s, peak 751 MB.
+
+So clean air did not regress. The lake scene has more gas cells awake near the water.
+
+Tests at the end of the job:
+- Fast: 190 pass, 176 before the job. New: SandboxTests, GlassTests, FuelTests.
+- Slow: 44 pass in 16 min (at 127b0ea). New: the planet-city brush-stroke check and the three LakeTests.
+
+Not done:
+- claude-v2-c's own `src/SandSim.App` (an older, simpler viewer) got the Placement box and a Spark brush mode only.
+  The spark glow, the gravity readout and the separate spark sliders are in the workbench app alone.
+- Wood fires spread slowly, and char hardly burns in the tests, because gas-to-solid heat transfer is a flat
+  10 W/m²K.

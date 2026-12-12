@@ -148,6 +148,85 @@ did), and the high-fidelity damage comparisons depend on that.
   computed with gamma-1 of at least 0.1 (every real gas here has 0.157 or more). Without that floor the gas
   step collapsed.
 
+## Sandbox tools, glass and fuels (branch feature/sandbox-fixes-and-fuels)
+
+**Brush placement modes.** `PaintOp.Material(x, y, r, material, placement)` takes a `PaintPlacement`:
+- `Solid`: an anchored, bonded cell. It stays where it is painted, like part of a building.
+- `Loose`: an unbonded cell. Powders fall and pile up; liquids flow.
+- `Dust`: the material's `<name>_dust` twin, suspended in the air at 0.5 kg/m^3 per stroke. Only cells that are
+  open to gas take it, and it then settles. A material with no dust twin is painted Loose instead.
+- `Auto` (the workbench default): a dust material gives Dust; a liquid or gas at the placement temperature gives
+  Loose; anything else gives Solid.
+
+A dust material such as `copper_dust` asked for as Solid becomes Dust, so "powdered copper" never hangs in mid-air
+as an anchored block. `ResolvePlacement` on the harness tells the UI what Auto will do. The workbench brush panel
+has a Placement box (Auto / Solid / Loose / Dust) and a dust-per-stroke field.
+
+**Loose and liquid cells fall at once.** A resting loose or liquid cell used to need about 50 s of sim time before
+its first move. It gained speed only after it moved, so its fall distance grew by ½·g·dt² per step. Now the speed
+used each step is sqrt(v² + 2·g·travel), the speed of a body that has fallen that far from rest. A cell that is
+blocked resets its travel to 0. So a freshly painted cell, or one whose support goes away, falls at g from rest
+(within 2 cells of ½·g·t²), and an air pocket painted into a water tank rises. The C kernel (`native/src/loose.c`)
+gives the same floats.
+
+**Spark tool.** `PaintOp.Spark(x, y, r)` heats a small disc to `SparkTemperatureK` (1400 K) and marks it as lit for
+0.2 s:
+- gas in the disc is raised to that temperature;
+- fuel cells (wood, RP-1) are raised to it, and wood gets at least enough heat to pyrolyse;
+- other condensed cells stop 1 K below their melting point, so a spark never melts metal.
+
+The heat is booked as injected energy. While the cells are marked lit, chemistry treats them as burning, which
+lights dust clouds, fuel gases, RP-1 vapour and wood. In the workbench the Spark tool has its own radius and
+temperature sliders, and the sparked cells glow for 0.2 s.
+
+**Glass.** `glass` is soda-lime window glass: 2500 kg/m^3, tensile strength 40 MPa (alumina ceramic is 300 MPa),
+brittle, softening from 800 K, melting 1100 K. Tower A's twelve windows in the workbench planet-city scenes are now
+glass. A 0.1 kg rock at 140 m/s cracks a glass pane and leaves a ceramic one untouched.
+
+**Fuels.**
+- `rp1` (aliases `rp-1`, `kerosene`) is a liquid fuel: 810 kg/m^3, boils at 490 K. Its vapour burns with oxygen
+  (`rp1-oxygen`: 42.5 MJ/kg, ignites at 500 K) to CO2, water and 2 % soot.
+- `wood` is a solid fuel: 600 kg/m^3. It **pyrolyses** (breaks down under heat without burning) at 550 K: a cell
+  that has taken in enough heat turns 75 % of its mass into wood gas, and the rest stays as a cell of `carbon`
+  (char). Set by `charFraction` and `charMaterial` in materials.json.
+- Wood gas burns with oxygen (`wood-gas-oxygen`, 11.4 MJ/kg, ignites at 600 K).
+- Char burns only at its surface (`char-oxygen`, 32.8 MJ/kg, from 700 K, at most 0.01 kg per m^2 of face per
+  second). This uses the new reaction kind `"surface": true` with `"surfaceRateKgM2s"`.
+- In nitrogen or vacuum, wood only chars.
+- Each reaction's products add up to 1 + oxidiserPerFuel, so mass is conserved.
+
+**Lakes.** planet-city-atmosphere and planet-city-dome (workbench) have a lake left of the city: 22 m wide, 3.5 m
+deep, with sloped sides on a bonded rock bed (so the loose topsoil cannot slump in), and water up to 0.5 m below
+the rim. In the dome scene the dome is wider (inner radius 67 m, was 52) and its centre is 15 m left of the city, so
+the lake fits inside it.
+
+**Saturated air over liquids at load.** At scene load, the gas touching a liquid surface gets the liquid's vapour
+at its saturation pressure, with the other gases scaled down so total pressure and temperature are unchanged.
+Without this, dry air over the lake soaked up its vapour in the first step. That 2 % pressure kick sent sound
+waves through the whole sleeping atmosphere and kept it awake: clean air went from 12 to 440 ms/step.
+
+**Optional scene materials.** Scenes may name `glass`, `rp1`, `wood`, `nitrogen` and `carbon` on top of the twelve
+required v2 materials. `V2Materials.WithFallbacks` gives a model that lacks one a stand-in (ceramic, water,
+plastic, air, rock), and the workbench reports the swap.
+
+**Gravity readout.** The workbench shows the scene's gravity in the LIVE label and the Sim panel, and
+`SandSim.Runner pack info` prints it.
+
+**Settings** (`SimConfig`, also through `SANDSIM_CFG`):
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `SparkTemperatureK` | 1400 | temperature a spark brings gas and fuel to |
+| `SaturateLiquidSurfacesAtLoad` | true | the gas over liquid surfaces starts saturated with their vapour |
+
+**Known limits.**
+- Wood fire spreads slowly. The gas-to-solid heat transfer is a flat 10 W/m^2K, so the wood-gas flame heats the
+  next wood cells slowly. In the 0.6 s test, a sparked block pyrolyses about 10 g and its char hardly burns.
+- A heat-brush hot spot of about 3000 K over a few hundred cells is a real blast (about 1 MPa). Its pressure wave
+  wakes the atmosphere tile by tile, and the step cost climbs from about 40 to about 500 ms as the wave spreads.
+  This is not a solver fault: a dusty hot spot takes about the same number of sub-steps as a dust-free one
+  (`SandboxTests`). Details are in STATUS.md.
+
 ## Third-party components
 
 The UI stack vendors native libraries and C# bindings rather than NuGet packages. Versions, sources and licenses are in
