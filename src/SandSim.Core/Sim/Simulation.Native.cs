@@ -145,32 +145,25 @@ public sealed unsafe partial class Simulation
 
     // ------------------------------------------------------------------ gas faces
 
-    [NoDeepCopy] private double[] _ngAcc = Array.Empty<double>();
-    [NoDeepCopy] private byte[] _ngSkip = Array.Empty<byte>();
-    [NoDeepCopy] private int[] _ngTiles = Array.Empty<int>();
-    private readonly List<int> _ngRest = new();
     public long CGasTiles, CGasTilesSkipped;
+    // The context of the face pass in progress (a stack struct of FaceTilesC, valid while it runs ForTiles).
+    [NoDeepCopy] private IntPtr _nfCtx;
+    private float _nfH, _nfArea;
+    private bool _nfSimd;
+    [NoDeepCopy] private Action<int>? _nfBody;
 
     /// <summary>The C face kernel takes the scatter path with the open-cell cache (the gather stays in C#).</summary>
     private bool UseCGasFaces => Cfg.CGas && _openOn && !_gatherOn && CNative.Available;
 
     /// <summary>FaceTile for every tile of one colour: in C (native/src/gas_faces.c, same floats), except tiles with a
     /// rigid body next to them (a free body takes a push), which go through the C# FaceTile. Tiles of one colour
-    /// never write the same cell, so the split does not change the result.</summary>
+    /// never write the same cell, so the split does not change the result. ForTiles (the gas worker pool) spreads
+    /// the tiles and C is called per tile on one thread: no OpenMP team for the many small sub-step lists.</summary>
     private void FaceTilesC(List<int> list, float h, float area, bool simd)
     {
         int nt = list.Count;
         if (nt == 0) return;
-        if (_ngTiles.Length < nt) { int cap = Math.Max(nt, 2 * _ngTiles.Length); _ngTiles = new int[cap]; _ngSkip = new byte[cap]; _ngAcc = new double[8 * cap]; }
-        for (int q = 0; q < nt; q++)
-        {
-            int t = list[q];
-            _ngTiles[q] = t;
-            var a = _tileAcc[t];
-            int o = 8 * q;
-            _ngAcc[o] = a.InjMass; _ngAcc[o + 1] = a.InjEnergy; _ngAcc[o + 2] = a.InjPx; _ngAcc[o + 3] = a.InjPy; _ngAcc[o + 4] = a.InjL;
-            _ngAcc[o + 5] = a.AnchorPx; _ngAcc[o + 6] = a.AnchorPy; _ngAcc[o + 7] = a.AnchorL;
-        }
+        long skipped0 = CGasTilesSkipped;
         int ns = Gas.Species.Count;
         float** rhoBuf = stackalloc float*[Math.Max(1, ns)];
         float** dRhoBuf = stackalloc float*[Math.Max(1, ns)];
@@ -186,7 +179,6 @@ public sealed unsafe partial class Simulation
             fixed (float* tot = Gas.Total, mx = Gas.Mx, my = Gas.My, en = Gas.En)
             fixed (float* dmx = _dMx, dmy = _dMy, den = _dEn) fixed (int* dst = _dStamp) fixed (byte* infl = _inflow)
             fixed (AmbGhost* amb = _amb) fixed (float* ambY = _ambY)
-            fixed (int* tiles = _ngTiles) fixed (double* acc = _ngAcc) fixed (byte* skip = _ngSkip)
             {
                 var g = new CNative.Gas { Ns = ns, Rho = pin.Ptrs, Total = tot, Mx = mx, My = my, En = en };
                 var c = new CNative.GasFaceCtx
@@ -200,22 +192,28 @@ public sealed unsafe partial class Simulation
                     Grav = NativeGravity(), HasGravity = HasGravity ? 1 : 0, GasMinDensity = Cfg.GasMinDensity,
                     LowMach = Cfg.GasLowMach ? 1 : 0, Hllc = Cfg.GasHllc ? 1 : 0,
                 };
-                if (CNative.ss_gas_faces(&c, tiles, nt, h, acc, skip, Math.Max(1, Workers)) != 0) throw new InvalidOperationException("ss_gas_faces failed");
+                _nfCtx = (IntPtr)(&c); _nfH = h; _nfArea = area; _nfSimd = simd;
+                try { ForTiles(list, _nfBody ??= FaceTileC); }
+                finally { _nfCtx = IntPtr.Zero; }
             }
         }
         finally { pin.Dispose(); pinD.Dispose(); }
-        _ngRest.Clear();
-        for (int q = 0; q < nt; q++)
-        {
-            int t = _ngTiles[q];
-            if (_ngSkip[q] != 0) { _ngRest.Add(t); continue; }
-            var a = _tileAcc[t];
-            int o = 8 * q;
-            a.InjMass = _ngAcc[o]; a.InjEnergy = _ngAcc[o + 1]; a.InjPx = _ngAcc[o + 2]; a.InjPy = _ngAcc[o + 3]; a.InjL = _ngAcc[o + 4];
-            a.AnchorPx = _ngAcc[o + 5]; a.AnchorPy = _ngAcc[o + 6]; a.AnchorL = _ngAcc[o + 7];
-        }
-        CGasTiles += nt - _ngRest.Count; CGasTilesSkipped += _ngRest.Count;
-        if (_ngRest.Count > 0) ForTiles(_ngRest, t => FaceTile(t, h, area, simd));
+        CGasTiles += nt - (CGasTilesSkipped - skipped0);
+    }
+
+    /// <summary>One tile of FaceTilesC (on a gas worker): C, or the C# FaceTile when a body is next to the tile.</summary>
+    private void FaceTileC(int t)
+    {
+        var a = _tileAcc[t];
+        double* acc = stackalloc double[8];
+        acc[0] = a.InjMass; acc[1] = a.InjEnergy; acc[2] = a.InjPx; acc[3] = a.InjPy; acc[4] = a.InjL;
+        acc[5] = a.AnchorPx; acc[6] = a.AnchorPy; acc[7] = a.AnchorL;
+        byte skip = 0;
+        int tt = t;
+        if (CNative.ss_gas_faces((CNative.GasFaceCtx*)_nfCtx, &tt, 1, _nfH, acc, &skip, 1) != 0) throw new InvalidOperationException("ss_gas_faces failed");
+        if (skip != 0) { System.Threading.Interlocked.Increment(ref CGasTilesSkipped); FaceTile(t, _nfH, _nfArea, _nfSimd); return; }
+        a.InjMass = acc[0]; a.InjEnergy = acc[1]; a.InjPx = acc[2]; a.InjPy = acc[3]; a.InjL = acc[4];
+        a.AnchorPx = acc[5]; a.AnchorPy = acc[6]; a.AnchorL = acc[7];
     }
 
     // ------------------------------------------------------------------ loose matter
@@ -325,9 +323,11 @@ public sealed unsafe partial class Simulation
     /// faces (GasGather) stay on the C# loops.</summary>
     private bool UseCGasCells => Cfg.CGas && !Cfg.GasRk2 && CNative.Available;
     public long CGasCellPasses;
-    [NoDeepCopy] private int[] _ncTiles = Array.Empty<int>(), _ncUpd = Array.Empty<int>();
-    [NoDeepCopy] private double[] _ncAcc = Array.Empty<double>();
-    [NoDeepCopy] private byte[] _ncChanged = Array.Empty<byte>();
+    // The context of the cell pass in progress (a stack struct of GasCellsC, valid while it runs ForTiles).
+    [NoDeepCopy] private IntPtr _ncCtx, _ncSmax;
+    private int _ncAll, _ncSave;
+    private float _ncH;
+    [NoDeepCopy] private Action<int>? _ncPrepBody, _ncApplyBody, _ncFinishBody;
 
     private void BuildOpenCacheC()
     {
@@ -345,26 +345,12 @@ public sealed unsafe partial class Simulation
     /// <summary>Runs one gas cell pass over the tiles (in list order). prep: all/save as PrepareSubstep; finish: h.</summary>
     private void GasCellsC(int mode, List<int> list, bool all, bool save, float h, float aTol)
     {
-        int nt = list.Count;
-        if (nt == 0) return;
-        if (_ncTiles.Length < nt)
-        {
-            int cap = Math.Max(nt, 2 * _ncTiles.Length);
-            _ncTiles = new int[cap]; _ncUpd = new int[cap]; _ncAcc = new double[3 * cap]; _ncChanged = new byte[cap];
-        }
-        for (int q = 0; q < nt; q++) _ncTiles[q] = list[q];
-        if (mode == GcFinish)
-            for (int q = 0; q < nt; q++)
-            {
-                var f = _tileAccFinal[list[q]];
-                _ncAcc[3 * q] = f.AnchorPx; _ncAcc[3 * q + 1] = f.AnchorPy; _ncAcc[3 * q + 2] = f.Lost;
-            }
+        if (list.Count == 0) return;
         int ns = Gas.Species.Count;
         float** rhoBuf = stackalloc float*[Math.Max(1, ns)];
         float** dRhoBuf = stackalloc float*[Math.Max(1, ns)];
         var pin = new PinnedSpecies();
         var pinD = new PinnedSpecies();
-        var clips = new CNative.GasClipBuf();
         try
         {
             pin.Pin(Gas.Rho, rhoBuf);
@@ -377,7 +363,6 @@ public sealed unsafe partial class Simulation
             fixed (float* u0mx = _u0Mx, u0my = _u0My, u0en = _u0En, u0tot = _u0Tot)
             fixed (float* dmx = _dMx, dmy = _dMy, den = _dEn) fixed (int* dst = _dStamp, ddone = _dDone, anys = _anyStamp, gnode = _gNode)
             fixed (byte* infl = _inflow) fixed (AmbGhost* amb = _amb) fixed (float* smax = _tileSmax)
-            fixed (int* tiles = _ncTiles, upd = _ncUpd) fixed (double* acc = _ncAcc) fixed (byte* chg = _ncChanged)
             {
                 var g = new CNative.Gas { Ns = ns, Rho = pin.Ptrs, Total = tot, Mx = mx, My = my, En = en, SpCv = spcv, SpR = spr, SpH0 = sph0 };
                 var c = new CNative.GasCellsCtx
@@ -393,32 +378,53 @@ public sealed unsafe partial class Simulation
                     Amb = _ambOn ? amb : null, Grav = NativeGravity(), HasGravity = HasGravity ? 1 : 0,
                     GasMinDensity = Cfg.GasMinDensity, SleepRelTol = Cfg.GasSleepRelTol, SleepAmbientTol = aTol, SleepSpeedTol = Cfg.GasSleepSpeedTol,
                 };
-                int threads = Math.Max(1, Workers), rc;
-                if (mode == GcPrep) rc = CNative.ss_gas_prep(&c, tiles, nt, all ? 1 : 0, save ? 1 : 0, smax, threads);
-                else if (mode == GcApply) rc = CNative.ss_gas_apply(&c, tiles, nt, &clips, threads);
-                else rc = CNative.ss_gas_finish(&c, tiles, nt, h, acc, upd, chg, threads);
-                if (rc != 0) throw new InvalidOperationException($"ss_gas cell pass {mode} failed ({rc})");
-            }
-            if (mode == GcApply)
-                for (int k = 0; k < clips.N; k++)
+                _ncCtx = (IntPtr)(&c); _ncSmax = (IntPtr)smax; _ncAll = all ? 1 : 0; _ncSave = save ? 1 : 0; _ncH = h;
+                try
                 {
-                    var cl = clips.P[k];
-                    _tileClips[list[cl.TilePos]].Add((cl.Cell, cl.Species, cl.Deficit));
+                    if (mode == GcPrep) ForTiles(list, _ncPrepBody ??= PrepTileC);
+                    else if (mode == GcApply) ForTiles(list, _ncApplyBody ??= ApplyTileC);
+                    else ForTiles(list, _ncFinishBody ??= FinishTileC);
                 }
-        }
-        finally { pin.Dispose(); pinD.Dispose(); if (clips.P != null) CNative.ss_gas_clip_buf_free(&clips); }
-        if (mode == GcFinish)
-        {
-            var qf = _quietFlag;
-            for (int q = 0; q < nt; q++)
-            {
-                int t = list[q];
-                var f = _tileAccFinal[t];
-                f.AnchorPx = _ncAcc[3 * q]; f.AnchorPy = _ncAcc[3 * q + 1]; f.Lost = _ncAcc[3 * q + 2];
-                f.Updates += _ncUpd[q];
-                if (_ncChanged[q] != 0) qf[t] = false;
+                finally { _ncCtx = IntPtr.Zero; _ncSmax = IntPtr.Zero; }
             }
         }
+        finally { pin.Dispose(); pinD.Dispose(); }
         CGasCellPasses++;
+    }
+
+    private void PrepTileC(int t)
+    {
+        int tt = t;
+        if (CNative.ss_gas_prep((CNative.GasCellsCtx*)_ncCtx, &tt, 1, _ncAll, _ncSave, (float*)_ncSmax, 1) != 0)
+            throw new InvalidOperationException("ss_gas_prep failed");
+    }
+
+    private void ApplyTileC(int t)
+    {
+        int tt = t;
+        var clips = new CNative.GasClipBuf();
+        try
+        {
+            if (CNative.ss_gas_apply((CNative.GasCellsCtx*)_ncCtx, &tt, 1, &clips, 1) != 0) throw new InvalidOperationException("ss_gas_apply failed");
+            if (clips.N > 0)
+            {
+                var l = _tileClips[t];
+                for (int k = 0; k < clips.N; k++) l.Add((clips.P[k].Cell, clips.P[k].Species, clips.P[k].Deficit));
+            }
+        }
+        finally { if (clips.P != null) CNative.ss_gas_clip_buf_free(&clips); }
+    }
+
+    private void FinishTileC(int t)
+    {
+        var f = _tileAccFinal[t];
+        double* acc = stackalloc double[3];
+        acc[0] = f.AnchorPx; acc[1] = f.AnchorPy; acc[2] = f.Lost;
+        int tt = t, upd = 0;
+        byte chg = 0;
+        if (CNative.ss_gas_finish((CNative.GasCellsCtx*)_ncCtx, &tt, 1, _ncH, acc, &upd, &chg, 1) != 0) throw new InvalidOperationException("ss_gas_finish failed");
+        f.AnchorPx = acc[0]; f.AnchorPy = acc[1]; f.Lost = acc[2];
+        f.Updates += upd;
+        if (chg != 0) _quietFlagArr[t] = false;
     }
 }

@@ -127,36 +127,39 @@ static int next_to_vacuum(const ss_gas_cells_ctx *c, int cell, int x, int y)
     return 0;
 }
 
+static void prep_tile(const ss_gas_cells_ctx *c, int t, int all, int save, float *tile_smax)
+{
+    const float rho_vac = c->gas_min_density;
+    const ss_gas *G = c->gas;
+    int x0, y0, x1, y1;
+    tile_rect(c, t, &x0, &y0, &x1, &y1);
+    float smax = 0;
+    int act = c->active[t] || (c->tile_core != NULL && c->tile_core[t]);
+    for (int y = y0; y < y1; y++)
+        for (int x = x0; x < x1; x++) {
+            int cell = y * c->w + x;
+            gas_prim(c, cell);
+            c->inflow[cell] = 0;
+            if (save) { c->u0_mx[cell] = G->mx[cell]; c->u0_my[cell] = G->my[cell]; c->u0_en[cell] = G->en[cell]; c->u0_tot[cell] = G->total[cell]; }
+            const ss_gas_prim *g = &c->gp[cell];
+            if (!all || !act || g->rho < rho_vac) continue;
+            float sp = fabsf(g->u) + fabsf(g->v) + g->c * 1.5f;
+            float gm = g->h;
+            if (gm > 1 && next_to_vacuum(c, cell, x, y)) sp = cs_maxf(sp, fabsf(g->u) + fabsf(g->v) + g->c / (gm - 1));
+            if (sp > smax) smax = sp;
+        }
+    if (all) tile_smax[t] = smax;
+}
+
 int ss_gas_prep(const ss_gas_cells_ctx *c, const int32_t *tiles, int32_t ntiles, int32_t all, int32_t save,
                 float *tile_smax, int32_t threads)
 {
     if (!c || (!tiles && ntiles > 0) || !tile_smax) return -1;
     int nt = cs_threads(threads);
     if (ntiles < 8) nt = 1;
-    const float rho_vac = c->gas_min_density;
-    const ss_gas *G = c->gas;
+    if (nt == 1) { for (int q = 0; q < ntiles; q++) prep_tile(c, tiles[q], all, save, tile_smax); return 0; }
 #pragma omp parallel for num_threads(nt) schedule(dynamic, 8)
-    for (int q = 0; q < ntiles; q++) {
-        int t = tiles[q];
-        int x0, y0, x1, y1;
-        tile_rect(c, t, &x0, &y0, &x1, &y1);
-        float smax = 0;
-        int act = c->active[t] || (c->tile_core != NULL && c->tile_core[t]);
-        for (int y = y0; y < y1; y++)
-            for (int x = x0; x < x1; x++) {
-                int cell = y * c->w + x;
-                gas_prim(c, cell);
-                c->inflow[cell] = 0;
-                if (save) { c->u0_mx[cell] = G->mx[cell]; c->u0_my[cell] = G->my[cell]; c->u0_en[cell] = G->en[cell]; c->u0_tot[cell] = G->total[cell]; }
-                const ss_gas_prim *g = &c->gp[cell];
-                if (!all || !act || g->rho < rho_vac) continue;
-                float sp = fabsf(g->u) + fabsf(g->v) + g->c * 1.5f;
-                float gm = g->h;
-                if (gm > 1 && next_to_vacuum(c, cell, x, y)) sp = cs_maxf(sp, fabsf(g->u) + fabsf(g->v) + g->c / (gm - 1));
-                if (sp > smax) smax = sp;
-            }
-        if (all) tile_smax[t] = smax;
-    }
+    for (int q = 0; q < ntiles; q++) prep_tile(c, tiles[q], all, save, tile_smax);
     return 0;
 }
 
@@ -185,55 +188,67 @@ void ss_gas_clip_buf_free(ss_gas_clip_buf *b)
     free(b->p); b->p = NULL; b->n = b->cap = 0;
 }
 
+static void apply_tile(const ss_gas_cells_ctx *c, int q, int t, clip_vec *mine)
+{
+    ss_gas *G = c->gas;
+    const int ns = G->ns;
+    int x0, y0, x1, y1;
+    tile_rect(c, t, &x0, &y0, &x1, &y1);
+    int ends = (c->lts_k + 1) % tile_span(c, t) == 0;
+    for (int y = y0; y < y1; y++)
+        for (int x = x0; x < x1; x++) {
+            int cell = y * c->w + x;
+            int now = c->d_stamp[cell] > c->d_done[cell];
+            if (now && c->active[t] && !ends) now = 0;
+            if (!now) continue; /* single stage: no blend pass */
+            c->d_done[cell] = c->d_gen;
+            c->any_stamp[cell] = c->any_gen;
+            float tot = 0;
+            for (int s = 0; s < ns; s++) {
+                float v = G->rho[s][cell] + c->d_rho[s][cell];
+                if (v < 0 && !(c->g_node != NULL && c->g_node[cell] >= 0)) { clip_push(mine, q, cell, s, -v); v = 0; }
+                G->rho[s][cell] = v; tot += v; c->d_rho[s][cell] = 0;
+            }
+            G->total[cell] = tot;
+            float mx = G->mx[cell] + c->d_mx[cell], my = G->my[cell] + c->d_my[cell], en = G->en[cell] + c->d_en[cell];
+            G->mx[cell] = mx; G->my[cell] = my; G->en[cell] = en;
+            c->d_mx[cell] = c->d_my[cell] = c->d_en[cell] = 0;
+        }
+}
+
+static void clips_merge(ss_gas_clip_buf *clips, const clip_vec *mine)
+{
+    if (clips->n + mine->n > clips->cap) {
+        int cap = clips->cap ? clips->cap : 64;
+        while (cap < clips->n + mine->n) cap *= 2;
+        clips->p = realloc(clips->p, sizeof(ss_gas_clip) * (size_t)cap);
+        clips->cap = cap;
+    }
+    memcpy(clips->p + clips->n, mine->p, sizeof(ss_gas_clip) * (size_t)mine->n);
+    clips->n += mine->n;
+}
+
 int ss_gas_apply(const ss_gas_cells_ctx *c, const int32_t *tiles, int32_t ntiles, ss_gas_clip_buf *clips, int32_t threads)
 {
     if (!c || (!tiles && ntiles > 0) || !clips) return -1;
     int nt = cs_threads(threads);
     if (ntiles < 8) nt = 1;
-    ss_gas *G = c->gas;
-    const int ns = G->ns;
     clips->n = 0;
+    if (nt == 1) {
+        clip_vec mine = { 0 };
+        for (int q = 0; q < ntiles; q++) apply_tile(c, q, tiles[q], &mine);
+        if (mine.n > 0) clips_merge(clips, &mine); /* already in order */
+        free(mine.p);
+        return 0;
+    }
 #pragma omp parallel num_threads(nt)
     {
         clip_vec mine = { 0 };
 #pragma omp for schedule(dynamic, 8)
-        for (int q = 0; q < ntiles; q++) {
-            int t = tiles[q];
-            int x0, y0, x1, y1;
-            tile_rect(c, t, &x0, &y0, &x1, &y1);
-            int ends = (c->lts_k + 1) % tile_span(c, t) == 0;
-            for (int y = y0; y < y1; y++)
-                for (int x = x0; x < x1; x++) {
-                    int cell = y * c->w + x;
-                    int now = c->d_stamp[cell] > c->d_done[cell];
-                    if (now && c->active[t] && !ends) now = 0;
-                    if (!now) continue; /* single stage: no blend pass */
-                    c->d_done[cell] = c->d_gen;
-                    c->any_stamp[cell] = c->any_gen;
-                    float tot = 0;
-                    for (int s = 0; s < ns; s++) {
-                        float v = G->rho[s][cell] + c->d_rho[s][cell];
-                        if (v < 0 && !(c->g_node != NULL && c->g_node[cell] >= 0)) { clip_push(&mine, q, cell, s, -v); v = 0; }
-                        G->rho[s][cell] = v; tot += v; c->d_rho[s][cell] = 0;
-                    }
-                    G->total[cell] = tot;
-                    float mx = G->mx[cell] + c->d_mx[cell], my = G->my[cell] + c->d_my[cell], en = G->en[cell] + c->d_en[cell];
-                    G->mx[cell] = mx; G->my[cell] = my; G->en[cell] = en;
-                    c->d_mx[cell] = c->d_my[cell] = c->d_en[cell] = 0;
-                }
-        }
+        for (int q = 0; q < ntiles; q++) apply_tile(c, q, tiles[q], &mine);
         if (mine.n > 0) {
 #pragma omp critical(ss_gas_clips)
-            {
-                if (clips->n + mine.n > clips->cap) {
-                    int cap = clips->cap ? clips->cap : 64;
-                    while (cap < clips->n + mine.n) cap *= 2;
-                    clips->p = realloc(clips->p, sizeof(ss_gas_clip) * (size_t)cap);
-                    clips->cap = cap;
-                }
-                memcpy(clips->p + clips->n, mine.p, sizeof(ss_gas_clip) * (size_t)mine.n);
-                clips->n += mine.n;
-            }
+            clips_merge(clips, &mine);
         }
         free(mine.p);
     }
@@ -307,41 +322,46 @@ static void front_clamp(const ss_gas_cells_ctx *c, int cell, double *acc)
     if (G->en[cell] > e_max) { acc[2] += G->en[cell] - e_max; G->en[cell] = e_max; }
 }
 
+static void finish_tile(const ss_gas_cells_ctx *c, int t, float h, double *a, int32_t *updates, uint8_t *changed)
+{
+    ss_gas *G = c->gas;
+    const float tol = c->sleep_rel_tol, a_tol = c->sleep_ambient_tol, speed_tol = c->sleep_speed_tol;
+    const float area = c->cell * c->depth;
+    int x0, y0, x1, y1;
+    tile_rect(c, t, &x0, &y0, &x1, &y1);
+    int ch = 0, upd = 0;
+    float a_imp = a_tol > 0 ? a_tol * area * h * (float)tile_span(c, t) : 0;
+    for (int y = y0; y < y1; y++)
+        for (int x = x0; x < x1; x++) {
+            int cell = y * c->w + x;
+            if (c->any_stamp[cell] != c->any_gen) continue;
+            if (c->g_node != NULL && c->g_node[cell] >= 0) continue;
+            upd++;
+            float m0 = c->u0_tot[cell];
+            float tot = G->total[cell];
+            float dE = G->en[cell] - c->u0_en[cell];
+            float change = fabsf(tot - m0) / cs_maxf(tot, 1e-30f) + fabsf(dE) / cs_maxf(fabsf(G->en[cell]), 1e-30f);
+            float dmom = fabsf(G->mx[cell] - c->u0_mx[cell]) + fabsf(G->my[cell] - c->u0_my[cell]);
+            if (dmom > speed_tol * cs_maxf(tot, 1e-30f) && (a_tol <= 0 || dmom > a_imp * c->gp[cell].p)) ch = 1;
+            if (tot <= 0) { G->mx[cell] = G->my[cell] = 0; if (G->en[cell] != 0) { a[2] += G->en[cell]; G->en[cell] = 0; } continue; }
+            if (change > tol && (a_tol <= 0 || change > a_tol)) ch = 1;
+            front_clamp(c, cell, a);
+        }
+    *updates = upd;
+    *changed = (uint8_t)ch;
+}
+
 int ss_gas_finish(const ss_gas_cells_ctx *c, const int32_t *tiles, int32_t ntiles, float h, double *acc, int32_t *updates,
                   uint8_t *changed, int32_t threads)
 {
     if (!c || (!tiles && ntiles > 0) || !acc || !updates || !changed) return -1;
     int nt = cs_threads(threads);
     if (ntiles < 8) nt = 1;
-    const ss_gas *G = c->gas;
-    const float tol = c->sleep_rel_tol, a_tol = c->sleep_ambient_tol, speed_tol = c->sleep_speed_tol;
-    const float area = c->cell * c->depth;
-#pragma omp parallel for num_threads(nt) schedule(dynamic, 8)
-    for (int q = 0; q < ntiles; q++) {
-        int t = tiles[q];
-        double *a = acc + 3 * (size_t)q;
-        int x0, y0, x1, y1;
-        tile_rect(c, t, &x0, &y0, &x1, &y1);
-        int ch = 0, upd = 0;
-        float a_imp = a_tol > 0 ? a_tol * area * h * (float)tile_span(c, t) : 0;
-        for (int y = y0; y < y1; y++)
-            for (int x = x0; x < x1; x++) {
-                int cell = y * c->w + x;
-                if (c->any_stamp[cell] != c->any_gen) continue;
-                if (c->g_node != NULL && c->g_node[cell] >= 0) continue;
-                upd++;
-                float m0 = c->u0_tot[cell];
-                float tot = G->total[cell];
-                float dE = G->en[cell] - c->u0_en[cell];
-                float change = fabsf(tot - m0) / cs_maxf(tot, 1e-30f) + fabsf(dE) / cs_maxf(fabsf(G->en[cell]), 1e-30f);
-                float dmom = fabsf(G->mx[cell] - c->u0_mx[cell]) + fabsf(G->my[cell] - c->u0_my[cell]);
-                if (dmom > speed_tol * cs_maxf(tot, 1e-30f) && (a_tol <= 0 || dmom > a_imp * c->gp[cell].p)) ch = 1;
-                if (tot <= 0) { G->mx[cell] = G->my[cell] = 0; if (G->en[cell] != 0) { a[2] += G->en[cell]; G->en[cell] = 0; } continue; }
-                if (change > tol && (a_tol <= 0 || change > a_tol)) ch = 1;
-                front_clamp(c, cell, a);
-            }
-        updates[q] = upd;
-        changed[q] = (uint8_t)ch;
+    if (nt == 1) {
+        for (int q = 0; q < ntiles; q++) finish_tile(c, tiles[q], h, acc + 3 * (size_t)q, updates + q, changed + q);
+        return 0;
     }
+#pragma omp parallel for num_threads(nt) schedule(dynamic, 8)
+    for (int q = 0; q < ntiles; q++) finish_tile(c, tiles[q], h, acc + 3 * (size_t)q, updates + q, changed + q);
     return 0;
 }

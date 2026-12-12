@@ -24,6 +24,7 @@ public static unsafe class CNative
     private static IntPtr Resolve(string name, Assembly asm, DllImportSearchPath? path)
     {
         if (name != Lib) return IntPtr.Zero;
+        PassiveOpenMp();
         var env = Environment.GetEnvironmentVariable("SANDSIM_C_LIB");
         if (!string.IsNullOrEmpty(env) && NativeLibrary.TryLoad(env, out var h0)) return h0;
         string dir = Path.GetDirectoryName(asm.Location) ?? ".";
@@ -33,6 +34,18 @@ public static unsafe class CNative
             if (File.Exists(p) && NativeLibrary.TryLoad(p, out var h)) return h;
         }
         return NativeLibrary.TryLoad(name, asm, path, out var h2) ? h2 : IntPtr.Zero;
+    }
+
+    [DllImport("libc", EntryPoint = "setenv")] private static extern int libc_setenv(string name, string value, int overwrite);
+
+    /// <summary>OpenMP threads of the C kernels sleep when idle instead of spinning (OMP_WAIT_POLICY=passive, unless the
+    /// variable is set already): the C# phases between C calls (event solver, gas worker pool) need those cores.
+    /// libgomp reads the variable when it loads, so this runs before the library is loaded. .NET's
+    /// Environment.SetEnvironmentVariable does not reach the C environment on Linux, hence libc setenv.</summary>
+    private static void PassiveOpenMp()
+    {
+        if (!OperatingSystem.IsLinux() || Environment.GetEnvironmentVariable("OMP_WAIT_POLICY") != null) return;
+        try { libc_setenv("OMP_WAIT_POLICY", "passive", 0); } catch (Exception) { /* no libc: keep the default */ }
     }
 
     private static int _available = -1;

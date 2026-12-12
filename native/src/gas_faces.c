@@ -276,6 +276,27 @@ static int tile_has_body(const ss_gas_face_ctx *c, int x0, int y0, int x1, int y
     return 0;
 }
 
+static void faces_tile(const ss_gas_face_ctx *c, int t, float h, float area, double *acc, uint8_t *skipped)
+{
+    int tx = t % c->tiles_x, ty = t / c->tiles_x;
+    int x0 = tx * c->tile_size, y0 = ty * c->tile_size;
+    int x1 = x0 + c->tile_size < c->w ? x0 + c->tile_size : c->w;
+    int y1 = y0 + c->tile_size < c->h ? y0 + c->tile_size : c->h;
+    if (tile_has_body(c, x0, y0, x1, y1)) { *skipped = 1; return; }
+    *skipped = 0;
+    int lvl = c->tile_level[t] < c->lts_cycle ? c->tile_level[t] : c->lts_cycle;
+    float ht = h * (float)(1 << (c->lts_cycle - lvl));
+    fctx F = { c, acc };
+    for (int y = y0; y < y1; y++)
+        for (int x = x0; x < x1; x++) {
+            int cc = y * c->w + x;
+            if (x < x1 - 1 || x == c->w - 1 || face_mine(c, t, tile_of(c, x + 1, y), 1)) face(&F, cc, x, y, 1, 0, ht, area);
+            if (y < y1 - 1 || y == c->h - 1 || face_mine(c, t, tile_of(c, x, y + 1), 1)) face(&F, cc, x, y, 0, 1, ht, area);
+            if (x == x0 && (x == 0 || face_mine(c, t, tile_of(c, x - 1, y), 0))) face(&F, cc, x, y, -1, 0, ht, area);
+            if (y == y0 && (y == 0 || face_mine(c, t, tile_of(c, x, y - 1), 0))) face(&F, cc, x, y, 0, -1, ht, area);
+        }
+}
+
 int ss_gas_faces(const ss_gas_face_ctx *c, const int32_t *tiles, int32_t ntiles, float h, double *acc,
                  uint8_t *skipped, int32_t threads)
 {
@@ -283,26 +304,11 @@ int ss_gas_faces(const ss_gas_face_ctx *c, const int32_t *tiles, int32_t ntiles,
     const float area = c->cell * c->depth;
     int nt = cs_threads(threads);
     if (ntiles < 8) nt = 1;
-#pragma omp parallel for num_threads(nt) schedule(dynamic, 4)
-    for (int q = 0; q < ntiles; q++) {
-        int t = tiles[q];
-        int tx = t % c->tiles_x, ty = t / c->tiles_x;
-        int x0 = tx * c->tile_size, y0 = ty * c->tile_size;
-        int x1 = x0 + c->tile_size < c->w ? x0 + c->tile_size : c->w;
-        int y1 = y0 + c->tile_size < c->h ? y0 + c->tile_size : c->h;
-        if (tile_has_body(c, x0, y0, x1, y1)) { skipped[q] = 1; continue; }
-        skipped[q] = 0;
-        int lvl = c->tile_level[t] < c->lts_cycle ? c->tile_level[t] : c->lts_cycle;
-        float ht = h * (float)(1 << (c->lts_cycle - lvl));
-        fctx F = { c, acc + 8 * (size_t)q };
-        for (int y = y0; y < y1; y++)
-            for (int x = x0; x < x1; x++) {
-                int cc = y * c->w + x;
-                if (x < x1 - 1 || x == c->w - 1 || face_mine(c, t, tile_of(c, x + 1, y), 1)) face(&F, cc, x, y, 1, 0, ht, area);
-                if (y < y1 - 1 || y == c->h - 1 || face_mine(c, t, tile_of(c, x, y + 1), 1)) face(&F, cc, x, y, 0, 1, ht, area);
-                if (x == x0 && (x == 0 || face_mine(c, t, tile_of(c, x - 1, y), 0))) face(&F, cc, x, y, -1, 0, ht, area);
-                if (y == y0 && (y == 0 || face_mine(c, t, tile_of(c, x, y - 1), 0))) face(&F, cc, x, y, 0, -1, ht, area);
-            }
+    if (nt == 1) { /* no parallel region: the caller's workers call this per tile */
+        for (int q = 0; q < ntiles; q++) faces_tile(c, tiles[q], h, area, acc + 8 * (size_t)q, skipped + q);
+        return 0;
     }
+#pragma omp parallel for num_threads(nt) schedule(dynamic, 4)
+    for (int q = 0; q < ntiles; q++) faces_tile(c, tiles[q], h, area, acc + 8 * (size_t)q, skipped + q);
     return 0;
 }
