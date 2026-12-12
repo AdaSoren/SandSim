@@ -174,8 +174,14 @@ int ss_thermal_run(const ss_world *w, const ss_mats *m, ss_gas *g, ss_gas_tiles 
             de -= s->qs[i];
             s->de[i] = de;
         }
-        /* C: faces of surface cells, serial in index order */
+        /* C: faces of surface cells, serial in index order. F_SURF is only set with F_COND: eight flags at a time
+         * without F_SURF are skipped (same cells, same order). */
         for (int i = 0; i < n; i++) {
+            if ((i & 7) == 0 && i + 8 <= n) {
+                uint64_t v;
+                memcpy(&v, s->flag + i, sizeof v);
+                if ((v & (0x0101010101010101ull * F_SURF)) == 0) { i += 7; continue; }
+            }
             if ((s->flag[i] & (F_COND | F_SURF)) != (F_COND | F_SURF)) continue;
             int x = i % W, y = i / W;
             for (int f = 0; f < 4; f++) {
