@@ -1,10 +1,19 @@
-The SDL3 + ImGui backend sources in src/Sdl3ImGui/IMGUISDL/ are adapted from
-Pulsar4X (https://github.com/Pulsar4xDevs/Pulsar4x), and this repository also
-includes the SandSim starter application, core library, tests, and project scaffolding.
+This repository's own code is licensed under the GNU Lesser General Public
+License version 3 (LGPL-3.0). The full text of the LGPL version 3 is in
+COPYING.LESSER, and the full text of the GNU General Public License version 3,
+which it incorporates, is in COPYING.
 
-Pulsar4X is licensed under the MIT License. A complete copy of that license,
-including Pulsar4X's additional Aurora trademark note, is in
-licenses/Pulsar4X.LICENSE.
+Copyright (c) 2026 AdaSoren
+
+Portions of this repository, including the SDL3 + ImGui backend sources in
+src/Sdl3ImGui/IMGUISDL/, are adapted from Pulsar4X
+(https://github.com/Pulsar4xDevs/Pulsar4x), and this repository also includes
+the SandSim starter application, core library, tests, and project scaffolding.
+Those Pulsar4X portions are licensed under the MIT License and keep their
+original notices. A complete copy of that license, including Pulsar4X's
+additional Aurora trademark note, is in licenses/Pulsar4X.LICENSE.
+
+The MIT License text for the Pulsar4X portions:
 
 Copyright (c) 2020 Pulsar4xDevs
 Copyright (c) 2026 AdaSoren

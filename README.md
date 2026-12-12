@@ -230,5 +230,12 @@ plastic, air, rock), and the workbench reports the swap.
 ## Third-party components
 
 The UI stack vendors native libraries and C# bindings rather than NuGet packages. Versions, sources and licenses are in
-[`THIRD_PARTY.md`](THIRD_PARTY.md); the license texts are in [`LICENSE`](LICENSE) and [`licenses/`](licenses/).
+[`THIRD_PARTY.md`](THIRD_PARTY.md); the license texts are in [`LICENSE`](LICENSE), [`COPYING.LESSER`](COPYING.LESSER),
+[`COPYING`](COPYING) and [`licenses/`](licenses/).
 `src/Sdl3ImGui` is adapted from an MIT-licensed project (see `THIRD_PARTY.md`). Do not change the vendored libraries.
+
+## License
+
+This repository's own code is licensed under the GNU Lesser General Public License version 3
+(LGPL-3.0); see [`LICENSE`](LICENSE). Portions adapted from Pulsar4X remain under the MIT License
+([`licenses/Pulsar4X.LICENSE`](licenses/Pulsar4X.LICENSE)).
