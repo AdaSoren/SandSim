@@ -8,7 +8,14 @@ namespace SandSim.Core.Sim;
 /// <summary>Overlays (what the tools see on the view grid) and event frames.</summary>
 public sealed partial class Simulation
 {
-    public const int OverlayCount = 9; // indexed by (int)OverlayKind
+    /// <summary>Overlay arrays per render: slots 0..8 are (int)OverlayKind, slot 9 is the Dust overlay (enum value 11;
+    /// 9 and 10 are workbench-only kinds this model does not produce). Use <see cref="OverlaySlot"/>.</summary>
+    public const int OverlayCount = 10;
+    public const int DustSlot = 9;
+
+    /// <summary>Array slot for an overlay kind, or -1 if this model does not produce it.</summary>
+    public static int OverlaySlot(OverlayKind kind) =>
+        kind == OverlayKind.Dust ? DustSlot : (int)kind is >= 0 and <= 8 ? (int)kind : -1;
 
     // Per-rect scratch, reused.
     [NoDeepCopy] private float[] _oM = Array.Empty<float>(), _oMT = Array.Empty<float>(), _oBest = Array.Empty<float>(), _oDm = Array.Empty<float>(), _oSp = Array.Empty<float>();
@@ -122,6 +129,8 @@ public sealed partial class Simulation
             }
         }
         float vol = W.CellVolume;
+        bool anyDust = false;
+        foreach (int sp in Gas.Species) anyDust |= Mats[sp].Particulate;
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {
@@ -156,7 +165,23 @@ public sealed partial class Simulation
                 }
                 dest[2][o] = pres;
                 dest[7][o] = dest[0][o];
+                dest[DustSlot][o] = g > 0 && anyDust ? DustValue(c, vol) : 0f;
             }
+    }
+
+    /// <summary>Dust overlay value for gas cell c: the dominant suspended dust material plus its concentration, packed
+    /// by OverlayColorizer.EncodeDust (0 = no dust).</summary>
+    private float DustValue(int c, float vol)
+    {
+        int best = 0; float bm = 0, sum = 0;
+        for (int s = 0; s < Gas.Species.Count; s++)
+        {
+            if (!Mats[Gas.Species[s]].Particulate) continue;
+            float v = Gas.Rho[s][c];
+            sum += v;
+            if (v > bm) { bm = v; best = Gas.Species[s]; }
+        }
+        return best == 0 ? 0f : OverlayColorizer.EncodeDust(best, sum / vol);
     }
 
     private void Accumulate(int o, float m, float t, int mat, int comp, float dmg, float speed, int body)
@@ -173,15 +198,18 @@ public sealed partial class Simulation
     private readonly Dictionary<int, float> _cropMass = new();
     private int BodyCellCount(int id) => _bodySize.TryGetValue(id, out int n) ? n : int.MaxValue;
 
+    /// <summary>Heaviest gas species in cell c; suspended dust only counts when the cell holds no real gas (dust
+    /// has its own translucent overlay, so clouds do not paint over the air in the material view).</summary>
     private int DominantGas(int c)
     {
-        int best = 0; float bm = 0;
+        int best = 0, bestDust = 0; float bm = 0, bd = 0;
         for (int s = 0; s < Gas.Species.Count; s++)
         {
             float v = Gas.Rho[s][c];
-            if (v > bm) { bm = v; best = Gas.Species[s]; }
+            if (Mats[Gas.Species[s]].Particulate) { if (v > bd) { bd = v; bestDust = Gas.Species[s]; } }
+            else if (v > bm) { bm = v; best = Gas.Species[s]; }
         }
-        return best;
+        return best != 0 ? best : bestDust;
     }
 
     // ------------------------------------------------------------------ frames
@@ -376,7 +404,7 @@ public sealed partial class Simulation
         }
         foreach (var kind in SupportedOverlays)
         {
-            int k = (int)kind;
+            int k = OverlaySlot(kind);
             var a = (float[])bg[k].Clone();
             if (f.W > 0)
                 for (int y = 0; y < f.H; y++)
@@ -392,7 +420,7 @@ public sealed partial class Simulation
     public static readonly OverlayKind[] SupportedOverlays =
     {
         OverlayKind.Material, OverlayKind.Temperature, OverlayKind.Pressure, OverlayKind.Density, OverlayKind.ComponentId,
-        OverlayKind.Damage, OverlayKind.Speed, OverlayKind.ChunkDebug, OverlayKind.BodyId,
+        OverlayKind.Damage, OverlayKind.Speed, OverlayKind.ChunkDebug, OverlayKind.BodyId, OverlayKind.Dust,
     };
 
     // ------------------------------------------------------------------ bodies as the tools see them

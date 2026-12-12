@@ -21,6 +21,7 @@ public static class OverlayColorizer
         OverlayKind.Density => (0.01, 20000, true),
         OverlayKind.Damage => (0, 1, false),
         OverlayKind.Speed => (0.01, 3000, true),
+        OverlayKind.Dust => (DustMinKgM3, DustMaxKgM3, true),
         _ => (0, 1, false),
     };
 
@@ -48,6 +49,14 @@ public static class OverlayColorizer
                     var m = MaterialColor(palette, v);
                     c = ((byte)(m.r / 3), (byte)(m.g / 3), (byte)(m.b / 3));
                     break;
+                case OverlayKind.Dust:
+                {
+                    // standalone: the dust colour over the no-data backdrop; BlendDust puts it over another view
+                    var (id, a) = DecodeDust(v);
+                    (byte r, byte g, byte b) d = id > 0 ? MaterialColor(palette, id) : NoData;
+                    c = ((byte)(NoData.R + (d.r - NoData.R) * a), (byte)(NoData.G + (d.g - NoData.G) * a), (byte)(NoData.B + (d.b - NoData.B) * a));
+                    break;
+                }
                 case OverlayKind.ComponentId:
                 case OverlayKind.BodyId:
                     c = float.IsNaN(v) || v <= 0 ? ((byte)40, (byte)40, (byte)44) : CategoryColor((int)v);
@@ -58,6 +67,62 @@ public static class OverlayColorizer
             }
             int o = i * 4;
             rgba[o] = c.r; rgba[o + 1] = c.g; rgba[o + 2] = c.b; rgba[o + 3] = 255;
+        }
+    }
+
+    // ------------------------------------------------------------------ dust
+    // The Dust overlay packs two things into one float per cell: the whole part is the material id of the dust that
+    // dominates the cell (by mass), the fraction is its opacity 0..0.999, from the total suspended dust concentration
+    // on a log scale between DustMinKgM3 (invisible) and DustMaxKgM3 (as opaque as dust gets). 0 = no dust.
+
+    /// <summary>Dust concentration that starts to show (kg of dust per m^3 of cell).</summary>
+    public const double DustMinKgM3 = 1e-4;
+    /// <summary>Dust concentration drawn at full opacity.</summary>
+    public const double DustMaxKgM3 = 10;
+    /// <summary>Opacity at DustMaxKgM3 (a thick cloud still lets a little of the scene behind show).</summary>
+    public const double DustMaxAlpha = 0.92;
+
+    /// <summary>Pack a dust material id and a concentration (kg/m^3) into one Dust overlay value.</summary>
+    public static float EncodeDust(int materialId, double kgPerM3)
+    {
+        if (materialId <= 0 || !(kgPerM3 > DustMinKgM3)) return 0f;
+        double t = Normalise(kgPerM3, DustMinKgM3, DustMaxKgM3, true);
+        return materialId + (float)Math.Min(t, 0.999);
+    }
+
+    /// <summary>Unpack a Dust overlay value: (material id, opacity 0..DustMaxAlpha).</summary>
+    public static (int Id, double Alpha) DecodeDust(float v)
+    {
+        if (!(v > 0)) return (0, 0);
+        int id = (int)v;
+        return (id, Math.Clamp(v - id, 0, 1) / 0.999 * DustMaxAlpha);
+    }
+
+    /// <summary>Concentration (kg/m^3) a Dust overlay value stands for (approximate: the opacity is quantised by float precision).</summary>
+    public static double DustConcentration(float v)
+    {
+        if (!(v > 0)) return 0;
+        int id = (int)v;
+        return Denormalise(Math.Clamp((v - id) / 0.999, 0, 1), DustMinKgM3, DustMaxKgM3, true);
+    }
+
+    /// <summary>Alpha-blend a Dust overlay over an RGBA image already drawn (e.g. the Material view), cell for cell.
+    /// Each dusty cell is mixed toward its dust material's colour by the dust opacity.</summary>
+    public static void BlendDust(ReadOnlySpan<float> dust, IReadOnlyList<MaterialInfo> materials, Span<byte> rgba)
+    {
+        if (rgba.Length < dust.Length * 4)
+            throw new ArgumentException("RGBA buffer too small.", nameof(rgba));
+        Dictionary<int, (byte, byte, byte)>? palette = null;
+        for (int i = 0; i < dust.Length; i++)
+        {
+            var (id, a) = DecodeDust(dust[i]);
+            if (id <= 0 || a <= 0) continue;
+            palette ??= BuildMaterialPalette(materials);
+            var d = MaterialColor(palette, id);
+            int o = i * 4;
+            rgba[o] = (byte)(rgba[o] + (d.r - rgba[o]) * a);
+            rgba[o + 1] = (byte)(rgba[o + 1] + (d.g - rgba[o + 1]) * a);
+            rgba[o + 2] = (byte)(rgba[o + 2] + (d.b - rgba[o + 2]) * a);
         }
     }
 

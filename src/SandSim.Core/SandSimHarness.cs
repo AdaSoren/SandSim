@@ -90,6 +90,7 @@ public sealed class SandSimHarness : ISimHarness
         OverlayKind.Speed => new(kind, "m/s", false, 0.01, 1e4, true),
         OverlayKind.ChunkDebug => new(kind, "id", true, 0, _materials.Count, false),
         OverlayKind.BodyId => new(kind, "id", true, 0, 64, false),
+        OverlayKind.Dust => new(kind, "dust id + opacity", false, OverlayColorizer.DustMinKgM3, OverlayColorizer.DustMaxKgM3, true),
         _ => new(kind, "", false, 0, 1, false),
     };
 
@@ -97,7 +98,7 @@ public sealed class SandSimHarness : ISimHarness
 
     public bool ReadOverlay(OverlayKind kind, Span<float> dest)
     {
-        int k = (int)kind;
+        int k = Simulation.OverlaySlot(kind);
         if (k < 0 || k >= Simulation.OverlayCount || dest.Length < _sim.W.N) return false;
         if (_scratch == null || _scratch[0].Length != _sim.W.N)
         {

@@ -21,6 +21,7 @@ public sealed partial class SimWindow : SDL3Window
 {
     private enum Tool { Inspect, Brush, Aim }
 
+    private float[] _dustField = Array.Empty<float>();
     private static readonly OverlayKind[] AllOverlays = (OverlayKind[])Enum.GetValues(typeof(OverlayKind));
 
     private SimFramebuffer _framebuffer;
@@ -242,7 +243,7 @@ public sealed partial class SimWindow : SDL3Window
         var frame = ViewedFrame;
         if (frame != null)
         {
-            var src = _overlay == OverlayKind.ChunkDebug ? OverlayKind.Material : _overlay;
+            var src = _overlay is OverlayKind.ChunkDebug ? OverlayKind.Material : _overlay;
             ok = frame.Overlays.TryGetValue(src, out var data) && data.Length >= g.CellCount;
             if (ok) data.AsSpan(0, g.CellCount).CopyTo(_field);
         }
@@ -264,7 +265,21 @@ public sealed partial class SimWindow : SDL3Window
             }
             if (mn <= mx) { _rangeMin = mn; _rangeMax = mx > mn ? mx : mn + 1; }
         }
-        OverlayColorizer.Render(_overlay, _field.AsSpan(0, g.CellCount), _sim.Materials, _rangeMin, _rangeMax, _useLog, _framebuffer.Pixels);
+        if (_overlay == OverlayKind.Dust && ok)
+        {
+            // dust is drawn see-through over the material view
+            _dustField = _dustField.Length == g.CellCount ? _dustField : new float[g.CellCount];
+            _field.AsSpan(0, g.CellCount).CopyTo(_dustField);
+            bool matOk = frame != null
+                ? frame.Overlays.TryGetValue(OverlayKind.Material, out var md) && md.Length >= g.CellCount && md.AsSpan(0, g.CellCount).TryCopyTo(_field)
+                : _sim.ReadOverlay(OverlayKind.Material, _field);
+            if (!matOk) Array.Fill(_field, 0f);
+            OverlayColorizer.Render(OverlayKind.Material, _field.AsSpan(0, g.CellCount), _sim.Materials, 0, 1, false, _framebuffer.Pixels);
+            OverlayColorizer.BlendDust(_dustField, _sim.Materials, _framebuffer.Pixels);
+            _dustField.CopyTo(_field, 0); // hover readout shows the dust value
+        }
+        else
+            OverlayColorizer.Render(_overlay, _field.AsSpan(0, g.CellCount), _sim.Materials, _rangeMin, _rangeMax, _useLog, _framebuffer.Pixels);
         _viewport.Upload(_framebuffer);
     }
 
@@ -345,6 +360,7 @@ public sealed partial class SimWindow : SDL3Window
         {
             OverlayKind.Material or OverlayKind.ChunkDebug => $"material {MaterialName((int)v)}",
             OverlayKind.ComponentId => $"component {(int)v}",
+            OverlayKind.Dust => v > 0 ? $"dust {MaterialName((int)v)} ~{OverlayColorizer.DustConcentration(v):G2} kg/m^3" : "no dust",
             _ => float.IsNaN(v) ? $"{_overlay}: n/a" : $"{_overlay}: {v:G5} {_sim.DescribeOverlay(_overlay).Units}",
         };
     }

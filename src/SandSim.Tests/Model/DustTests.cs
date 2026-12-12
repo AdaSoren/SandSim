@@ -319,4 +319,36 @@ public class DustTests
         _log.WriteLine($"C {a}\nC# {b}");
         Assert.Equal(b, a);
     }
+
+    [Fact, Trait("Speed", "fast")]
+    public void Dust_overlay_shows_the_dominant_dust_see_through_over_the_material_view()
+    {
+        using var sim = Box("dust-overlay", "air@101325@293", gravity: false);
+        var s = sim.Sim;
+        int soot = s.Mats.IdOf("soot");
+        s.AddDustRect(0.12, 0.30, 0.56, 0.18, soot, 0.5, 293);
+        s.AddDustRect(0.12, 0.30, 0.56, 0.18, s.Mats.IdOf("rock"), 0.1, 293);
+        Assert.Contains(OverlayKind.Dust, sim.SupportedOverlays);
+        int n = s.W.N;
+        float[] dust = new float[n], mat = new float[n];
+        Assert.True(sim.ReadOverlay(OverlayKind.Dust, dust));
+        Assert.True(sim.ReadOverlay(OverlayKind.Material, mat));
+        Assert.True(s.W.CellAt(0.40, 0.39, out int cx, out int cy));
+        Assert.True(s.W.CellAt(0.40, 0.20, out int ox, out int oy));
+        int c = s.W.Idx(cx, cy), clear = s.W.Idx(ox, oy);
+        var (id, alpha) = OverlayColorizer.DecodeDust(dust[c]);
+        double conc = OverlayColorizer.DustConcentration(dust[c]);
+        _log.WriteLine($"dusty cell: id {id} (soot {soot}) opacity {alpha:F2} ~{conc:G3} kg/m^3; material view {s.Mats[(int)mat[c]].Name}; clear cell {dust[clear]}");
+        Assert.Equal(soot, id);                 // the heavier dust names the colour
+        Assert.InRange(conc, 0.5, 0.7);         // soot + rock together
+        Assert.InRange(alpha, 0.2, 0.9);
+        Assert.False(s.Mats[(int)mat[c]].Particulate); // the cloud does not paint over the air in the material view
+        Assert.Equal(0f, dust[clear]);
+        var under = new byte[n * 4];
+        OverlayColorizer.Render(OverlayKind.Material, mat, sim.Materials, 0, 1, false, under);
+        var over = (byte[])under.Clone();
+        OverlayColorizer.BlendDust(dust, sim.Materials, over);
+        Assert.NotEqual(under.AsSpan(c * 4, 3).ToArray(), over.AsSpan(c * 4, 3).ToArray());
+        Assert.Equal(under.AsSpan(clear * 4, 4).ToArray(), over.AsSpan(clear * 4, 4).ToArray());
+    }
 }

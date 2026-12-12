@@ -39,6 +39,11 @@ public enum OverlayKind
     ChunkDebug = 7,
     /// <summary>v2: body id per cell (categorical). 0 = not part of a moving body. The projectile has its own ids.</summary>
     BodyId = 8,
+    // 9 and 10 are the workbench-only composite views (Game, Phase); this model's tools do not use them.
+    /// <summary>Suspended dust and smoke, drawn translucently over the material view. Packed per cell: whole part =
+    /// material id of the dominant dust, fraction = opacity from the dust concentration (see OverlayColorizer.EncodeDust).
+    /// 0 = no dust.</summary>
+    Dust = 11,
 }
 
 /// <summary>Kinds of outline returned by <see cref="ISimHarness.ReadDebugRects"/>.</summary>

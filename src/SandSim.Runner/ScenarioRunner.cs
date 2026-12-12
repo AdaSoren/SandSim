@@ -200,7 +200,13 @@ public static class ScenarioRunner
             if (!sim.ReadOverlay(kind, field))
                 continue;
             string name = $"{Slug(kind)}_{tag}.png";
-            WriteOverlayPng(Path.Combine(sub, name), kind, field, sim.Grid, sim.Materials, sc, kind == OverlayKind.ChunkDebug ? rects : null, summary);
+            float[]? under = null;
+            if (kind == OverlayKind.Dust)
+            {
+                under = new float[field.Length];
+                if (!sim.ReadOverlay(OverlayKind.Material, under)) under = null;
+            }
+            WriteOverlayPng(Path.Combine(sub, name), kind, field, sim.Grid, sim.Materials, sc, kind == OverlayKind.ChunkDebug ? rects : null, summary, under);
             summary.Files.Add($"snapshots/{name}");
         }
     }
@@ -227,7 +233,9 @@ public static class ScenarioRunner
                     var src = kind == OverlayKind.ChunkDebug ? OverlayKind.Material : kind;
                     if (!frame.Overlays.TryGetValue(src, out var data)) continue;
                     string name = $"event{e.Id}_{which.ToString().ToLowerInvariant()}_{Slug(kind)}.png";
-                    WriteOverlayPng(Path.Combine(sub, name), kind, data, frame.Grid, sim.Materials, sc, frame.Rects, summary);
+                    frame.Overlays.TryGetValue(OverlayKind.Material, out var under);
+                    WriteOverlayPng(Path.Combine(sub, name), kind, data, frame.Grid, sim.Materials, sc, frame.Rects, summary,
+                        kind == OverlayKind.Dust ? under : null);
                     summary.Files.Add($"events/{name}");
                 }
             }
@@ -248,13 +256,20 @@ public static class ScenarioRunner
     }
 
     private static void WriteOverlayPng(string path, OverlayKind kind, float[] data, GridInfo grid, IReadOnlyList<MaterialInfo> mats,
-        Scenario sc, List<DebugRect>? rects, RunSummary summary)
+        Scenario sc, List<DebugRect>? rects, RunSummary summary, float[]? materialUnder = null)
     {
         var (min, max, log) = RangeFor(kind, sc);
         if (!OverlayColorizer.IsCategorical(kind))
             summary.RangesUsed[Slug(kind)] = new[] { min, max, log ? 1 : 0 };
         var rgba = new byte[grid.CellCount * 4];
-        OverlayColorizer.Render(kind, data.AsSpan(0, grid.CellCount), mats, min, max, log, rgba);
+        if (kind == OverlayKind.Dust && materialUnder != null && materialUnder.Length >= grid.CellCount)
+        {
+            // dust is see-through: draw the material view, then blend the dust over it
+            OverlayColorizer.Render(OverlayKind.Material, materialUnder.AsSpan(0, grid.CellCount), mats, 0, 1, false, rgba);
+            OverlayColorizer.BlendDust(data.AsSpan(0, grid.CellCount), mats, rgba);
+        }
+        else
+            OverlayColorizer.Render(kind, data.AsSpan(0, grid.CellCount), mats, min, max, log, rgba);
         int scale = sc.PngScale ?? Math.Clamp((int)Math.Ceiling(512.0 / Math.Max(grid.Width, grid.Height)), 1, 8);
         var big = OverlayColorizer.Upscale(rgba, grid.Width, grid.Height, scale);
         if (rects != null && (kind == OverlayKind.ChunkDebug || rects.Any(r => r.Kind == DebugRectKind.EventFrame)))
