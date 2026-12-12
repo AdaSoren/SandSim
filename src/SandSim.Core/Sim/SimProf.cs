@@ -5,7 +5,7 @@ namespace SandSim.Core.Sim;
 
 /// <summary>Developer aid (M6c): process-wide wall-time profile of the main phases, printed to stderr at exit when
 /// SANDSIM_PROF=1. Off (one static bool test per phase) otherwise.</summary>
-internal static class SimProf
+public static class SimProf
 {
     public static readonly bool On = System.Environment.GetEnvironmentVariable("SANDSIM_PROF") == "1";
     public static readonly long[] T = new long[80];

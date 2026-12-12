@@ -72,8 +72,9 @@ public class DustDiag
       }
     }
 
-    /// <summary>Cost of a dusty scene: planet-city-atmosphere (from ../workbench/scenes) stepped clean, then with a haze
-    /// of rock dust and soot in all of its air. Wall ms per 1 ms step.</summary>
+    /// <summary>Cost of a dusty scene: planet-city-atmosphere (from ../workbench/scenes) stepped clean, then with a local
+    /// cloud of rock dust (40 m x 20 m), then with a haze of rock dust and soot in all of its air. Wall ms per 1 ms step;
+    /// with SANDSIM_PROF=1 also the gas and dust passes' shares.</summary>
     [Fact, Trait("Speed", "tool")]
     public void DustCost()
     {
@@ -82,26 +83,35 @@ public class DustDiag
         using var sim = new SandSim.Core.SandSimHarness();
         Assert.True(sim.TryLoadSceneSpec(spec, out var err), err);
         var s = sim.Sim;
-        double Run(int n)
+        double F = System.Diagnostics.Stopwatch.Frequency / 1000.0;
+        string Run(string label, int n)
         {
+            long g0 = SandSim.Core.Sim.SimProf.T[4], d0 = SandSim.Core.Sim.SimProf.T[70];
             var sw = System.Diagnostics.Stopwatch.StartNew();
             for (int k = 0; k < n; k++) Assert.Equal(StepStatus.Ok, sim.Step(1e-3).Status);
-            return sw.Elapsed.TotalMilliseconds / n;
+            double ms = sw.Elapsed.TotalMilliseconds / n;
+            string r = $"{label}: {ms:F2} ms/step (gas {(SandSim.Core.Sim.SimProf.T[4] - g0) / F / n:F2}, dust pass {(SandSim.Core.Sim.SimProf.T[70] - d0) / F / n:F2}); suspended {s.SuspendedDustKg():E3} kg, settled {s.DustSettledKg:E3} kg, rubble cells {s.DustRubbleCells}";
+            _log.WriteLine(r);
+            return r;
         }
-        Run(200);
-        double clean = Run(500);
         double wM = s.W.W * s.W.Cell, hM = s.W.H * s.W.Cell;
+        _log.WriteLine($"grid {s.W.W}x{s.W.H} ({wM:F0} m x {hM:F0} m), profiling {(SandSandSimProfOn() ? "on" : "off (set SANDSIM_PROF=1 for the split)")}");
+        Run("warm-up", 200);
+        Run("clean", 300);
         var a0 = sim.ReadAudit();
+        // a local cloud: 40 m x 20 m at mid-width, from 45 % to 53 % of the height (air above the city)
+        s.AddDustRect(s.W.OX + 0.5 * wM - 20, s.W.OY + 0.45 * hM, 40, 20, s.Mats.IdOf("rock"), 0.5, 293);
+        Run("local rock-dust cloud, first 100", 100);
+        Run("local rock-dust cloud, next 300", 300);
         s.AddDustRect(s.W.OX, s.W.OY, wM, hM, s.Mats.IdOf("rock"), 0.05, 293);
         s.AddDustRect(s.W.OX, s.W.OY, wM, hM, s.Mats.IdOf("soot"), 0.01, 293);
-        double rock0 = DustTests.Species(s, "rock_dust"), soot0 = DustTests.Species(s, "soot");
-        double first = Run(200);
-        double dusty = Run(500);
+        Run("haze in all air (rock 0.05 + soot 0.01 kg/m^3), first 100", 100);
+        Run("haze, next 200", 200);
         var a = sim.ReadAudit();
-        long rssMb = Environment.WorkingSet >> 20;
-        _log.WriteLine($"grid {s.W.W}x{s.W.H}; clean {clean:F2} ms/step; with dust (rock 0.05 + soot 0.01 kg/m^3 in all air: {rock0:E3} + {soot0:E3} kg) first 200 steps {first:F2}, next 500 {dusty:F2} ms/step ({dusty / clean:F2}x); " +
-            $"settled {s.DustSettledKg:E3} kg, rubble cells {s.DustRubbleCells}, suspended {s.SuspendedDustKg():E3} kg; dM {a.MassKg - a0.MassKg - (a.InjectedMassKg - a0.InjectedMassKg):E3} kg; RSS {rssMb} MB");
+        _log.WriteLine($"mass drift {a.MassKg - a0.MassKg - (a.InjectedMassKg - a0.InjectedMassKg):E3} kg of {a.MassKg:E4}; RSS {Environment.WorkingSet >> 20} MB");
     }
+
+    private static bool SandSandSimProfOn() => SandSim.Core.Sim.SimProf.On;
 
     /// <summary>Dust view (material view with the dust blended over it) and temperature as PNGs in runner-output/dust-smoke.</summary>
     private static void Pics(SandSim.Core.SandSimHarness sim, string name)
