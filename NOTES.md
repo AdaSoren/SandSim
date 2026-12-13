@@ -220,6 +220,25 @@ momentum goes to the anchor ledger; a cell queued behind a moving one keeps its 
   for a cantilever. The capacity is at least 1.5 × the pressure difference the panel already carries at the first
   blast (so a pressurised hull does not fail by itself). A failed panel breaks its bonds at the supports and mid-span;
   the halves become bodies, and the gas pushes them.
+  - *Thickness:* the wall is followed through its whole thickness (up to `BlastWallMaxCells`, 512), so walls 7+ cells
+    thick break too, at Δp ∝ t². (The old walk stopped at 6 cells and took every thicker wall as backed.) A solid that
+    runs out of the grid only after more than 6 cells is ground: backed, as before.
+  - *Free-standing strips:* a strip with no in-plane support at either end (separate plates that do not meet) was
+    skipped. It is now simply supported (held at its ends through its anchoring, shear but no moment):
+    Δp = 2 σ t² / L², one hinge mid-span. Where a strip runs out of the grid, the grid edge is a support.
+  - *Liquid tanks:* a blast whose deposit disc holds liquid couples into the connected liquid (flood fill), whose
+    walls the panel check loads with a hydraulic pulse p = relief × min(K, √(2 K E_c / V)) (elastic storage in a liquid
+    of bulk modulus K = ρc²), decaying over `BlastLiquidDecayPasses` (3) acoustic passes. E_c = the charge energy in a
+    full tank (no gas space: no products released); with gas space, the shock share `BlastLiquidCoupling` (0.3) of the
+    liquid-surrounded part, the rest leaving as products into the disc's gas or the tank's ullage. relief =
+    V_liquid / (V_liquid + V_ullage) (at most 0.25 for an open surface). The coupled energy ends as heat in the liquid.
+    Not the thermal Grüneisen pressure Γ E / V (Γ ≈ 0.1–0.3), which is below even the gas value (γ − 1) E / V.
+  - *Contact charge* (`BlastSpec.Mode = contact`, HESH): `ContactCouplingFraction` (0.2) of the energy enters the
+    nearest solid surface as a stress wave p0 = 2 E / (π R² D), decaying as exp(−x / R) through the plate; where the
+    tension reflected at a free back face beats `SpallStrengthFactor` (3) × tensile strength, a back layer (R / 2, at
+    least one cell, never the whole plate if it is 2+ cells) is torn off and thrown on at 2σ / ρc (kinetic energy held
+    to half the coupled energy). A one-cell or sub-cell plate is punched through. The rest of the energy is the
+    ordinary products gas. Needs no exterior gas.
 - **Phase change (G5, G6).** Melting and freezing happen per cell at the melting point with latent heat (a cell
   sits at the melting point until the latent heat has been added or removed). A frozen cell welds to same-material
   solid neighbours. Liquid boils from its free surface: cells connected through liquid to a free gas cell with
@@ -1147,7 +1166,9 @@ health = massFrac^a · bondFrac^b · contentsFrac^c · (1 − wH · heatFrac) ·
 - Liquids flow only as cells; boiling happens at the free surface of a liquid region, and the vapour appears in the
   gas cell next to it (bubbles inside the liquid are not modelled: in effect they reach the surface at once).
 - Blast products are nitrogen at the blast's energy; no afterburn chemistry. Panel strength is a beam-strip formula
-  on the panel's longest straight run between supports, not a structural solve.
+  on the panel's longest straight run between supports, not a structural solve. The liquid pulse and the contact
+  spall are closed-form estimates applied at the wall check / at launch, not resolved stress waves; liquid regions
+  are taken at launch (liquid moving during the few-ms pulse is not followed).
 - Large booked losses at hypervelocity: the gas front clamp (no-spurious-heating bound, C5) removes 1.7–2.5 MJ of
   the 5.6 MJ of a 15 km/s slug as the hot vapour expands into vacuum. It is booked as lost energy (the audit shows
   it); the gas temperatures reported (P3) are after the clamp.

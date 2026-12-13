@@ -127,6 +127,20 @@ public sealed class BlastSpec : EventSpec
     public double RadiusM { get; set; } = 0.25;
     /// <summary>Release duration, s (0 = instantaneous).</summary>
     public double DurationS { get; set; }
+    /// <summary>How the charge couples to its surroundings. Default <see cref="BlastMode.Gas"/> (the original
+    /// behaviour); left out of the JSON when it is the default, so older readers and files are unaffected.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public BlastMode Mode { get; set; } = BlastMode.Gas;
+}
+
+/// <summary>How a blast's energy reaches the scene.</summary>
+public enum BlastMode
+{
+    /// <summary>Detonation products as hot gas (pressure wave through the gas solver); couples into a liquid it is in.</summary>
+    Gas = 0,
+    /// <summary>Contact charge (HESH / squash head): part of the energy enters the nearest solid surface as a stress
+    /// wave that spalls the plate's far face inward; the rest is released as products gas as in <see cref="Gas"/>.</summary>
+    Contact = 1,
 }
 
 /// <summary>JSON helpers shared by specs and scenarios.</summary>

@@ -65,9 +65,39 @@ public sealed class SimEvent
     public int BoxX0, BoxY0, BoxX1 = -1, BoxY1;
     internal Dictionary<long, Simulation.Skin>? Skins;
     public List<int>? BlastCells;
+    /// <summary>Share of the blast energy released as products gas into BlastCells (1 for a plain gas blast).</summary>
+    public float BlastGasFrac = 1;
+    /// <summary>Liquid coupling of a blast in / touching a liquid (null: none). See Simulation.Blast.</summary>
+    public BlastLiquid? Liquid;
+    /// <summary>Contact charge: energy that went into the touched plate (J), and the kinetic energy of the spall it
+    /// threw off (J); spall pieces and cells.</summary>
+    public float ContactJ, SpallKineticJ;
+    public int SpallBodies, SpallCells;
     public float VapourMass, SkinMoltenJ, PeakSkinT;
 
     public bool Active => State is EventState.Pending or EventState.Running;
+}
+
+/// <summary>
+/// A blast's coupling into a liquid region: the connected liquid cells it loads, the share of the blast energy that
+/// heats them, and the hydraulic pressure pulse they carry to the walls around them.
+/// </summary>
+public sealed class BlastLiquid
+{
+    /// <summary>Connected liquid cells (at launch).</summary>
+    public List<int> Cells = new();
+    /// <summary>Gas cells of the closed ullage (gas space connected to the liquid inside the same container).</summary>
+    public int UllageCells;
+    /// <summary>True if the gas space over the liquid is not closed (open pool, holed tank, too big to follow).</summary>
+    public bool OpenSurface;
+    /// <summary>Share of the blast energy that goes into the liquid (heat), and the share stored as compression.</summary>
+    public float HeatFrac, CompressFrac;
+    /// <summary>Liquid volume (m^3, slab depth), bulk modulus K = rho c^2 (Pa), relief factor (1 full tank, less with
+    /// ullage) and pulse decay time (s).</summary>
+    public float Volume, BulkModulus, Relief, Tau;
+    /// <summary>Peak pressure reached so far (Pa) and the sim time of the last wall check (s).</summary>
+    public float PeakPa;
+    public double LastScanT;
 }
 
 /// <summary>A recorded frame: overlays for a crop of the view grid, plus bodies and health at that time.</summary>

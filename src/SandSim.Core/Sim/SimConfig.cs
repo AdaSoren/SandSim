@@ -292,6 +292,23 @@ public sealed class SimConfig
     public float BlastProductsJPerKg { get; set; } = 4.6e6f;
     /// <summary>A blast event stays running this long after its deposit (frames, wall checks).</summary>
     public float BlastWatchS { get; set; } = 0.05f;
+    /// <summary>Blast wall check: deepest a wall is followed through its thickness (cells). Far above any real wall; a
+    /// solid deeper than this (or one that runs out of the grid after more than 6 cells: ground) counts as backed.</summary>
+    public int BlastWallMaxCells { get; set; } = 512;
+    /// <summary>Liquid blast coupling: fraction of the charge energy (in a tank with gas space to vent into) that is
+    /// stored as elastic compression of the liquid, the shock share of an underwater explosion (about half the charge
+    /// energy, less what is lost near the charge). A full tank (no gas space) takes all of it. See Simulation.Blast.</summary>
+    public float BlastLiquidCoupling { get; set; } = 0.3f;
+    /// <summary>Liquid blast pulse decay time = this many acoustic passes over the liquid region (size / sound speed).</summary>
+    public float BlastLiquidDecayPasses { get; set; } = 3;
+    /// <summary>Largest liquid region (cells) a blast couples into; bigger bodies of liquid are cut off at this size.</summary>
+    public int BlastLiquidMaxCells { get; set; } = 400000;
+    /// <summary>Contact charge: fraction of the charge energy that enters the touched plate as a stress wave (10-30% for
+    /// a contact charge on metal); the rest stays with the products (the ordinary gas deposit).</summary>
+    public float ContactCouplingFraction { get; set; } = 0.2f;
+    /// <summary>Contact charge: dynamic spall strength / static tensile strength (steel spalls at about 1-2 GPa against
+    /// a static 0.4-0.5 GPa).</summary>
+    public float SpallStrengthFactor { get; set; } = 3;
 
     private static readonly JsonSerializerOptions Json = new()
     {

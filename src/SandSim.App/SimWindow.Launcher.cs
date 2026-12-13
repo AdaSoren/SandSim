@@ -303,6 +303,8 @@ public sealed partial class SimWindow
         v = b.RadiusM; Num("Radius (m)", ref v); b.RadiusM = Math.Max(1e-6, v);
         ImGui.TextDisabled($"Scene cell size {_sim.Grid.CellSizeM * 100:0.##} cm.");
         v = b.DurationS; Num("Duration (s, 0 = instant)", ref v); b.DurationS = Math.Max(0, v);
+        bool contactMode = b.Mode == BlastMode.Contact;
+        if (ImGui.Checkbox("Contact charge (spall the plate it touches)", ref contactMode)) b.Mode = contactMode ? BlastMode.Contact : BlastMode.Gas;
         ImGui.Text($"TNT equivalent ~{b.EnergyJ / 4.184e6:G3} kg");
     }
 
