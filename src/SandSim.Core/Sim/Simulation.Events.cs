@@ -977,7 +977,7 @@ public sealed partial class Simulation
         if (ev.Contacted) return;
         ev.Contacted = true;
         ev.State = EventState.Running;
-        ev.ContactFrame = ev.Frames.Count;
+        ev.ContactFrame = CadenceFrames(ev).Count;
     }
 
     private void ApplyBodyImpulse(Body b, Body? other, float jx, float jy, float rax, float ray, float rbx, float rby,

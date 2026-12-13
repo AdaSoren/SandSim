@@ -34,6 +34,9 @@ public sealed class SimEvent
 
     // Frames
     public readonly List<EventFrame> Frames = new();
+    /// <summary>With <see cref="Simulation.RecordFrames"/> off: the frames' times and crop sizes only (no overlays, bodies
+    /// or health), so the frame cadence, the decimation and the health reads it drives stay those of a recorded run.</summary>
+    public readonly List<EventFrame> UnrecordedFrames = new();
     /// <summary>Older events keep only their first and last frame (memory bound).</summary>
     public bool FramesTrimmed;
     public FrameBackground? Background;

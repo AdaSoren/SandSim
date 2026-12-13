@@ -917,6 +917,7 @@ public sealed partial class Simulation
         float rho = m / W.CellVolume;
         float tNow = (Gas.En[c] - ke - h0) / cv;
         float tCap = float.PositiveInfinity;
+        bool thin = front || rho < 0.05f * rhoMax;
         // (1) No new temperature maximum without compression: the gas step may not make a cell hotter than the hottest
         // of itself and its neighbours before the step, times the isentropic factor (rho_new / rho_old)^(gamma - 1)
         // when the cell is being compressed. Sound, stagnation, shocks fed from hot gas and convected heat pass;
@@ -926,13 +927,23 @@ public sealed partial class Simulation
         {
             float f = rho / F0Rho(c);
             float g1 = F0H(c) - 1;
-            tCap = f > 1 ? tMax * MathF.Pow(f, g1) : tMax;
             // and not above the hottest neighbour state compressed isentropically to this density (no entropy
             // above the neighbourhood's: compression cycles cannot ratchet the temperature up)
-            if (sMaxT > 0) tCap = Math.Min(tCap, sMaxT * MathF.Pow(rho, g1));
+            bool hasS = sMaxT > 0;
+            float sCap = hasS ? sMaxT * MathF.Pow(rho, g1) : 0;
+            if (!(f > 1)) tCap = hasS ? Math.Min(tMax, sCap) : tMax;
+            // Compressed: tMax * f^(g1) is at least tMax (f > 1, g1 >= 0, tMax > 0), so the power is not needed
+            // where the cap is then decided by tMax or sCap anyway (a thin or front cell, (2) below, or sCap <= tMax).
+            // Same floats as computing it.
+            else if (g1 >= 0 && (thin || (hasS && sCap <= tMax))) tCap = hasS ? sCap : tMax;
+            else
+            {
+                tCap = tMax * MathF.Pow(f, g1);
+                if (hasS) tCap = Math.Min(tCap, sCap);
+            }
         }
         // (2) A thin or front cell (expanding into vacuum) no hotter than the hottest static temperature around it.
-        if (front || rho < 0.05f * rhoMax) tCap = Math.Min(tCap, tMax);
+        if (thin) tCap = Math.Min(tCap, tMax);
         if (float.IsPositiveInfinity(tCap)) return;
         tCap = Math.Max(tCap, Math.Min(tNow, 1.0f));
         float eMax = h0 + cv * tCap + ke;

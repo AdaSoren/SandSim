@@ -137,7 +137,7 @@ Cost of a dusty scene (DustDiag.DustCost, SANDSIM_PROF=1, planet-city-atmosphere
 
 The dust pass is a serial C# loop over every dusty cell: gravity and potential per cell, then the C kernel. Next
 steps if this matters: cache gravity and potential per cell, make the listing parallel, and skip settled
-(sleeping) tiles.
+(sleeping) tiles. *Done in the optimisation pass (14 Dec), see below; settled tiles are not skipped.*
 
 Fixed on the way (e10638d): the vacuum escape speed 2c/(gamma-1) of a nearly-pure dust cell with a trace of gas
 came out at about 1e6 m/s. The gas sub-step collapsed, to 100k sub-steps in some hits. gamma-1 is now floored at
@@ -223,3 +223,39 @@ Not done:
   The spark glow, the gravity readout and the separate spark sliders are in the workbench app alone.
 - Wood fires spread slowly, and char hardly burns in the tests, because gas-to-solid heat transfer is a flat
   10 W/m²K.
+
+## Optimisation pass (14 Dec)
+
+1. **`RecordFrames`** (`Simulation.RecordFrames`, `SandSimHarness.RecordFrames`, default on). Off: no crop overlays
+   rendered, no body states read, no frames kept, no full-grid backgrounds at launch, no replay snapshots. The frame
+   cadence (`SimEvent.UnrecordedFrames`: times and crop sizes) and the health read at each frame time are kept,
+   because a frame's health read updates the running minimum that component health reports; skipping it changes
+   damage. Same state, health and audit as with recording on (`RecordFramesTests`: slug with decimation, blast, laser).
+2. **Dust pass** (`Simulation.Dust.cs`): the listing is counted and then filled in parallel over fixed chunks (same
+   list, same order); point gravity is tabulated per cell (uniform gravity is a constant); the listing that chose the
+   sub-step count is reused for the first sub-step (only the move fractions are recomputed); waking is done once per
+   tile per pass. **Bug fixed on the way:** `EnsureDustScratch` grew its arrays mid-listing without copying, so
+   whenever the dusty-cell count outgrew the scratch, the cells already listed in that sub-step were dropped
+   (in the planet-city haze bench: the first haze step). With the fix the old code gives the same floats as the new.
+   Settled (sleeping) tiles are not skipped: dust in a quiet tile still drifts below the wake threshold, so skipping
+   would change results, and the dusty scenes that cost keep their air awake anyway.
+3. **Gas finish** (`FrontClamp`, C# and `gas_cells.c`): the compression cap t_max (rho/rho0)^(gamma-1) is at least
+   t_max, so its `powf` is skipped where the cap is decided by t_max or the entropy cap anyway (a thin or front
+   cell, or the entropy cap at or below t_max). Same floats. Small gain (finish 13.6 -> 13.4 s at 1 thread on the haze
+   bench): the finish is memory-bound, not `powf`-bound.
+   - Measured and not done: caching each cell's cv and h0 from the apply pass for the finish (exact, but finish
+     -12 % and apply +7 %, about 2 % of gas time, and it needs a C ABI change); merging the apply and finish loops
+     (the clip repayment, pushes and node absorption between them touch other cells).
+4. `SANDSIM_PROF` has dust sub-phases (`d:list`, `d:settle`, `d:post`, `d:beds`, `d:condense`).
+
+Planet-city-atmosphere, 1 ms steps (50 warm-up, 100 clean air, 100 with a local rock-dust cloud, 30 with a haze in all
+air; `SANDSIM_PROF=1`), wall seconds and haze ms/step before -> after:
+
+| Threads | Total | Haze step | Dust pass in haze |
+| --- | --- | --- | --- |
+| 6 | 25.1 -> 20.4 s | 678 -> 497 ms | 193 -> 86 ms |
+| 1 | 73.3 -> 66.3 s | 2088 -> 1856 ms | 211 -> 122 ms |
+
+Clean air and the local cloud are unchanged within noise (6 threads on this laptop vary by 10-20 % run to run). The end
+state differs from before only by the dust-listing fix (fingerprint identical to the old code with the fix, at 1 and 6
+threads).

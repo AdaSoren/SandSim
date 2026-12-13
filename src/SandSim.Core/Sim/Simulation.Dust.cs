@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using SandSim.Core.Materials;
 using SandSim.Core.Native;
 
@@ -211,7 +212,7 @@ public sealed partial class Simulation
         {
             var md = Mats[Gas.Species[s]];
             if (md.Particulate) any = true;
-            else if (Cfg.DustCondense && md.DustId > 0 && md.BoilK >= Cfg.DustCondenseMinBoilK) { CondenseVapour(s); any = true; }
+            else if (Cfg.DustCondense && md.DustId > 0 && md.BoilK >= Cfg.DustCondenseMinBoilK) { long c0 = SimProf.Now(); CondenseVapour(s); SimProf.Add(75, c0); any = true; }
         }
         if (!any && _bedCells.Count == 0) return;
         long t0 = SimProf.Now();
@@ -219,7 +220,9 @@ public sealed partial class Simulation
         if (HasGravity)
             for (int s = 0; s < Gas.Species.Count; s++)
                 if (Mats[Gas.Species[s]].Particulate) SettleSpecies(s, h);
+        long b0 = SimProf.Now();
         CheckBeds();
+        SimProf.Add(74, b0);
         SimProf.Add(70, t0);
     }
 
@@ -258,65 +261,178 @@ public sealed partial class Simulation
         }
     }
 
+    /// <summary>Room for n listed cells, keeping the entries already listed (before the optimisation pass it grew
+    /// without copying, so a listing that outgrew the scratch dropped the cells it had listed).</summary>
     private void EnsureDustScratch(int n)
     {
         if (_dsDm.Length != W.N) { _dsDm = new float[W.N]; _dsDpx = new float[W.N]; _dsDpy = new float[W.N]; _dsDe = new float[W.N]; }
         if (_dsCell.Length >= n) return;
         int k = Math.Max(n, _dsCell.Length * 2);
-        _dsCell = new int[k]; _dsTx = new int[k]; _dsTy = new int[k]; _dsMode = new byte[k]; _dsWake = new byte[k];
-        _dsFx = new float[k]; _dsFy = new float[k]; _dsPhx = new float[k]; _dsPhy = new float[k];
-        _dsGux = new float[k]; _dsGuy = new float[k]; _dsW = new float[k];
-        _dsDepM = new float[k]; _dsDepE = new float[k]; _dsDepPx = new float[k]; _dsDepPy = new float[k];
+        Array.Resize(ref _dsCell, k); Array.Resize(ref _dsTx, k); Array.Resize(ref _dsTy, k); Array.Resize(ref _dsMode, k); Array.Resize(ref _dsWake, k);
+        Array.Resize(ref _dsFx, k); Array.Resize(ref _dsFy, k); Array.Resize(ref _dsPhx, k); Array.Resize(ref _dsPhy, k);
+        Array.Resize(ref _dsGux, k); Array.Resize(ref _dsGuy, k); Array.Resize(ref _dsW, k);
+        Array.Resize(ref _dsDepM, k); Array.Resize(ref _dsDepE, k); Array.Resize(ref _dsDepPx, k); Array.Resize(ref _dsDepPy, k);
+    }
+
+    /// <summary>Gravity per cell for the dust listing, under point gravity (a square root and two divisions per cell
+    /// otherwise): |g|, its unit vector and the potential at the cell centre, the same floats GravityAt and PotentialAt
+    /// give. Rebuilt when the grid or the gravity changes. Uniform gravity needs no table (constants, see DustPrepare).</summary>
+    [NoDeepCopy] private float[] _dgG = Array.Empty<float>(), _dgUx = Array.Empty<float>(), _dgUy = Array.Empty<float>(), _dgPhi = Array.Empty<float>();
+    [NoDeepCopy] private (int N, float OX, float OY, float Cell, float GcX, float GcY, float Gmag) _dgKey;
+    /// <summary>Per-chunk counts and largest move fractions of the parallel dust listing.</summary>
+    [NoDeepCopy] private int[] _dsChunkStart = Array.Empty<int>();
+    [NoDeepCopy] private float[] _dsChunkMax = Array.Empty<float>();
+    /// <summary>Tiles whose 3 x 3 neighbourhood the settling pass has already woken (stamp _dsWakeGen).</summary>
+    [NoDeepCopy] private int[] _dsWakeStamp = Array.Empty<int>();
+    private int _dsWakeGen;
+
+    private bool DustPointTable()
+    {
+        if (GravKind != Harness.GravityKind.Point) return false;
+        var key = (W.N, W.OX, W.OY, W.Cell, GcX, GcY, Gmag);
+        if (_dgPhi.Length == W.N && _dgKey == key) return true;
+        int n = W.N;
+        if (_dgPhi.Length != n) { _dgG = new float[n]; _dgUx = new float[n]; _dgUy = new float[n]; _dgPhi = new float[n]; }
+        Parallel.For(0, W.H, _par, y =>
+        {
+            for (int x = 0; x < W.W; x++)
+            {
+                int i = y * W.W + x;
+                var (cx, cy) = W.Centre(x, y);
+                var (gx, gy) = GravityAt(cx, cy);
+                float g = MathF.Sqrt(gx * gx + gy * gy);
+                _dgG[i] = g; _dgUx[i] = gx / g; _dgUy[i] = gy / g; _dgPhi[i] = PotentialAt(cx, cy);
+            }
+        });
+        _dgKey = key;
+        return true;
+    }
+
+    /// <summary>Potential at the centre of cell (x, y), as PotentialAt(W.Centre(x, y)).</summary>
+    private float DustPhi(int x, int y, bool table)
+    {
+        if (table) return _dgPhi[y * W.W + x];
+        var (cx, cy) = W.Centre(x, y);
+        return PotentialAt(cx, cy);
     }
 
     /// <summary>List the cells holding dust of slot s with their settling targets for a sub-step of length hs. Returns
-    /// the count and the largest move fraction.</summary>
+    /// the count and the largest move fraction. Cells are listed in index order; the grid is cut into fixed chunks
+    /// that are counted, then filled, in parallel (each chunk writes its own slice of the list, so the list is the
+    /// same as one serial pass).</summary>
     private int DustPrepare(int s, float hs, float w1, out float maxFrac)
     {
         var a = Gas.Rho[s];
-        int n = 0;
-        maxFrac = 0;
-        float inv = hs / W.Cell;
-        for (int i = 0; i < a.Length; i++)
+        int len = a.Length;
+        bool table = DustPointTable();
+        // Uniform gravity (or none): the same for every cell (GravityAt does not depend on the point).
+        float g0 = 0, ux0 = 0, uy0 = 0;
+        if (!table)
         {
-            int skip = a.AsSpan(i).IndexOfAnyExcept(0f);
-            if (skip < 0) break;
-            i += skip;
-            if (a[i] <= 0) continue;
-            int x = i % W.W, y = i / W.W;
-            var (cx, cy) = W.Centre(x, y);
-            var (gx, gy) = GravityAt(cx, cy);
-            float g = MathF.Sqrt(gx * gx + gy * gy);
-            if (g <= 0) continue;
-            float w = w1 * (g / 9.80665f);
-            float ux = gx / g, uy = gy / g;
-            EnsureDustScratch(n + 1);
-            _dsCell[n] = i; _dsGux[n] = ux; _dsGuy[n] = uy; _dsW[n] = w;
-            _dsFx[n] = w * Math.Abs(ux) * inv; _dsFy[n] = w * Math.Abs(uy) * inv;
-            float phiC = PotentialAt(cx, cy);
-            byte mode = 0;
-            _dsTx[n] = _dsTy[n] = -1; _dsPhx[n] = _dsPhy[n] = 0;
-            if (Math.Abs(ux) > 1e-6f)
-            {
-                int nx = x + (ux > 0 ? 1 : -1);
-                mode |= DustTarget(i, nx, y, phiC, out _dsTx[n], out _dsPhx[n]);
-            }
-            if (Math.Abs(uy) > 1e-6f)
-            {
-                int ny = y + (uy < 0 ? 1 : -1); // grid y grows downward, world y up
-                mode |= (byte)(DustTarget(i, x, ny, phiC, out _dsTy[n], out _dsPhy[n]) << 2);
-            }
-            _dsMode[n] = mode;
-            _dsDepM[n] = _dsDepE[n] = _dsDepPx[n] = _dsDepPy[n] = 0; _dsWake[n] = 0;
-            maxFrac = Math.Max(maxFrac, _dsFx[n] + _dsFy[n]);
-            n++;
+            var (gx, gy) = GravityAt(0, 0);
+            g0 = MathF.Sqrt(gx * gx + gy * gy); ux0 = gx / g0; uy0 = gy / g0;
         }
-        return n;
+        int chunks = Workers > 1 && len >= 1 << 16 ? Math.Min(Workers * 8, len >> 12) : 1;
+        if (_dsChunkStart.Length < chunks + 1) { _dsChunkStart = new int[chunks + 1]; _dsChunkMax = new float[chunks]; }
+        int span = (len + chunks - 1) / chunks;
+        var starts = _dsChunkStart;
+        // Pass 1 (parallel only): count the listed cells of each chunk (dust present and gravity there). One thread lists
+        // in a single pass and grows the scratch as it goes.
+        void Count(int q)
+        {
+            int lo = q * span, hi = Math.Min(len, lo + span), k = 0;
+            for (int i = lo; i < hi; i++)
+            {
+                int skip = a.AsSpan(i, hi - i).IndexOfAnyExcept(0f);
+                if (skip < 0) break;
+                i += skip;
+                if (a[i] <= 0) continue;
+                float g = table ? _dgG[i] : g0;
+                if (g <= 0) continue;
+                k++;
+            }
+            starts[q + 1] = k;
+        }
+        bool serial = chunks == 1;
+        starts[0] = 0;
+        maxFrac = 0;
+        if (!serial)
+        {
+            Parallel.For(0, chunks, _par, Count);
+            for (int q = 0; q < chunks; q++) starts[q + 1] += starts[q];
+            if (starts[chunks] == 0) return 0;
+            EnsureDustScratch(starts[chunks]);
+        }
+        float inv = hs / W.Cell;
+        // Pass 2: fill each chunk's slice.
+        void Fill(int q)
+        {
+            int lo = q * span, hi = Math.Min(len, lo + span), k = starts[q];
+            float mf = 0;
+            for (int i = lo; i < hi; i++)
+            {
+                int skip = a.AsSpan(i, hi - i).IndexOfAnyExcept(0f);
+                if (skip < 0) break;
+                i += skip;
+                if (a[i] <= 0) continue;
+                float g = table ? _dgG[i] : g0;
+                if (g <= 0) continue;
+                if (serial) EnsureDustScratch(k + 1);
+                int x = i % W.W, y = i / W.W;
+                float w = w1 * (g / 9.80665f);
+                float ux = table ? _dgUx[i] : ux0, uy = table ? _dgUy[i] : uy0;
+                _dsCell[k] = i; _dsGux[k] = ux; _dsGuy[k] = uy; _dsW[k] = w;
+                _dsFx[k] = w * Math.Abs(ux) * inv; _dsFy[k] = w * Math.Abs(uy) * inv;
+                float phiC = DustPhi(x, y, table);
+                byte mode = 0;
+                _dsTx[k] = _dsTy[k] = -1; _dsPhx[k] = _dsPhy[k] = 0;
+                if (Math.Abs(ux) > 1e-6f)
+                {
+                    int nx = x + (ux > 0 ? 1 : -1);
+                    mode |= DustTarget(i, nx, y, phiC, table, out _dsTx[k], out _dsPhx[k]);
+                }
+                if (Math.Abs(uy) > 1e-6f)
+                {
+                    int ny = y + (uy < 0 ? 1 : -1); // grid y grows downward, world y up
+                    mode |= (byte)(DustTarget(i, x, ny, phiC, table, out _dsTy[k], out _dsPhy[k]) << 2);
+                }
+                _dsMode[k] = mode;
+                _dsDepM[k] = _dsDepE[k] = _dsDepPx[k] = _dsDepPy[k] = 0; _dsWake[k] = 0;
+                mf = Math.Max(mf, _dsFx[k] + _dsFy[k]);
+                k++;
+            }
+            _dsChunkMax[q] = mf;
+            if (serial) starts[1] = k;
+        }
+        if (serial) Fill(0); else Parallel.For(0, chunks, _par, Fill);
+        for (int q = 0; q < chunks; q++) maxFrac = Math.Max(maxFrac, _dsChunkMax[q]);
+        return starts[chunks];
+    }
+
+    /// <summary>The move fractions of the n listed cells for a sub-step of length hs (the listing is otherwise
+    /// unchanged while nothing has settled: the first sub-step reuses the listing that chose the sub-step count).</summary>
+    private void DustRescale(int n, float hs)
+    {
+        float inv = hs / W.Cell;
+        for (int k = 0; k < n; k++)
+        {
+            float w = _dsW[k];
+            _dsFx[k] = w * Math.Abs(_dsGux[k]) * inv; _dsFy[k] = w * Math.Abs(_dsGuy[k]) * inv;
+        }
+    }
+
+    /// <summary>Wake the gas round cell c (GasWakeCell wakes the 3 x 3 tiles round c's tile), once per tile per pass.</summary>
+    private void DustWake(int c)
+    {
+        int t = W.TileOfIndex(c);
+        if (_dsWakeStamp[t] == _dsWakeGen) return;
+        _dsWakeStamp[t] = _dsWakeGen;
+        WakeGas(c);
     }
 
     /// <summary>Settling target (nx, ny) of dust in cell c: 1 open gas (move), 2 condensed matter (deposit), 0 none
     /// (grid edge, a body).</summary>
-    private byte DustTarget(int c, int nx, int ny, float phiC, out int j, out float dphi)
+    private byte DustTarget(int c, int nx, int ny, float phiC, bool table, out int j, out float dphi)
     {
         j = -1; dphi = 0;
         if (!W.InGrid(nx, ny)) return 0;
@@ -324,7 +440,7 @@ public sealed partial class Simulation
         if (GasOpenRaw(t))
         {
             j = t;
-            if (HasGravity) { var (tx, ty) = W.Centre(nx, ny); dphi = phiC - PotentialAt(tx, ty); }
+            if (HasGravity) dphi = phiC - DustPhi(nx, ny, table);
             return 1;
         }
         if (W.Kind[t] != CellKind.Empty && W.BodyAt[t] == 0 && W.BodyAt[c] == 0) { j = t; return 2; }
@@ -336,21 +452,30 @@ public sealed partial class Simulation
         var md = Mats[Gas.Species[s]];
         float w1 = DustSettleSpeed(md);
         if (w1 <= 0) return;
+        long l0 = SimProf.Now();
         int n = DustPrepare(s, h, w1, out float maxFrac);
+        SimProf.Add(71, l0);
         if (n == 0) return;
         int nsub = maxFrac > DustMaxFraction ? (int)MathF.Ceiling(maxFrac / DustMaxFraction) : 1;
         float hs = h / nsub;
-        if (nsub > 1) n = DustPrepare(s, hs, w1, out _);
+        if (nsub > 1) DustRescale(n, hs);
         int src = md.DustSource;
         for (int sub = 0; sub < nsub; sub++)
         {
+            l0 = SimProf.Now();
             if (sub > 0) n = DustPrepare(s, hs, w1, out _);
+            SimProf.Add(71, l0);
             if (n == 0) break;
+            l0 = SimProf.Now();
             if (UseCDust) DustSettleC(s, n); else DustSettleCs(s, n);
+            SimProf.Add(72, l0); l0 = SimProf.Now();
+            int ntl = W.TilesX * W.TilesY;
+            if (_dsWakeStamp.Length != ntl) { _dsWakeStamp = new int[ntl]; _dsWakeGen = 0; }
+            if (++_dsWakeGen == int.MaxValue) { Array.Clear(_dsWakeStamp); _dsWakeGen = 1; }
             for (int k = 0; k < n; k++)
             {
                 int c = _dsCell[k];
-                if (_dsWake[k] != 0) { WakeGas(c); if (_dsTx[k] >= 0 && (_dsMode[k] & 3) == 1) WakeGas(_dsTx[k]); if (_dsTy[k] >= 0 && (_dsMode[k] >> 2) == 1) WakeGas(_dsTy[k]); }
+                if (_dsWake[k] != 0) { DustWake(c); if (_dsTx[k] >= 0 && (_dsMode[k] & 3) == 1) DustWake(_dsTx[k]); if (_dsTy[k] >= 0 && (_dsMode[k] >> 2) == 1) DustWake(_dsTy[k]); }
                 float dm = _dsDepM[k];
                 if (dm <= 0) continue;
                 var (cx, cy) = W.Centre(c % W.W, c / W.W);
@@ -359,6 +484,7 @@ public sealed partial class Simulation
                 AddToBed(c, src, dm, _dsDepE[k]);
                 DustSettledKg += dm;
             }
+            SimProf.Add(73, l0);
         }
     }
 

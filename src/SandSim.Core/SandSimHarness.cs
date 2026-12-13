@@ -37,6 +37,19 @@ public sealed class SandSimHarness : ISimHarness
     /// <summary>The live simulation (tests and tools in this package may read it directly).</summary>
     public Simulation Sim => _sim;
 
+    private bool _recordFrames = true;
+
+    /// <summary>
+    /// Record event frames, backgrounds and replay snapshots (default on; see <see cref="Simulation.RecordFrames"/>). Off
+    /// gives the same simulation and component health with no frames recorded, for callers that need only the outcome.
+    /// Kept across scene loads.
+    /// </summary>
+    public bool RecordFrames
+    {
+        get => _recordFrames;
+        set { _recordFrames = value; _sim.RecordFrames = value; }
+    }
+
     private static SceneSpec FallbackScene() => SceneSpec.Parse("""
         { "id": "plate-fallback", "description": "steel plate (built in; no scenes folder found)", "widthM": 2, "heightM": 1, "cellSizeM": 0.02,
           "components": [ { "tag": "plate" } ],
@@ -61,7 +74,7 @@ public sealed class SandSimHarness : ISimHarness
 
     private void Load(SceneSpec s)
     {
-        _sim = new Simulation(_data);
+        _sim = new Simulation(_data) { RecordFrames = _recordFrames };
         _sim.Load(s);
         CurrentSceneId = s.Id;
         _mutations++;

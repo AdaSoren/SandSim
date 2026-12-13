@@ -18,6 +18,7 @@ public static class SimProf
         "f:crop", "f:render", "f:bodies", "f:health", "f:snapshot", "vl:count", "vl:bonds", "vl:woken", "vl:moved", "vl:reuse",
         "g:node build", "g:cycle prep", "g:sub prep", "g:levels", "g:faces", "g:apply", "g:push+absorb", "g:finish",
         "g:lvl0", "g:lvl1", "g:lvl2", "g:lvl3", "g:lvl4", "g:lvl5", "g:lvl6", "g:lvl7", "g:tile steps", "g:cycles", "g:finish nodes", "g:push slow bodies", "g:sweep thin", "g:wake owned", "g:faces simd", "g:faces scalar", "g:f queue", "g:f kernel", "g:f apply",
+        "", "", "", "dust", "d:list", "d:settle", "d:post", "d:beds", "d:condense",
     };
 
     static SimProf()

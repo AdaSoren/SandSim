@@ -250,8 +250,9 @@ public sealed partial class Simulation
 
     // ------------------------------------------------------------------ frames
 
-    internal FrameBackground CaptureBackground()
+    internal FrameBackground? CaptureBackground()
     {
+        if (!RecordFrames) return null; // nothing to paste frames over
         var bg = new FrameBackground { Overlays = NewOverlayArrays(W.N) };
         Render(0, 0, W.W, W.H, bg.Overlays);
         return bg;
@@ -348,10 +349,25 @@ public sealed partial class Simulation
 
     private readonly HashSet<int> _frameHidden = new();
 
+    /// <summary>
+    /// Record event frames (default on). Off: no crop overlays are rendered, no body states are read, no frames are kept
+    /// (<see cref="SimEvent.Frames"/> stays empty), no full-grid backgrounds are taken at launch and no replay snapshots
+    /// are saved. The frame cadence is still kept (<see cref="SimEvent.UnrecordedFrames"/>), and component health is still
+    /// read at every frame time: a frame's health read updates the running minimum that component health reports, so
+    /// the simulation and its damage results are the same as with recording on. For callers that want only the
+    /// outcome (no replays, no frame tools).
+    /// </summary>
+    public bool RecordFrames { get; set; } = true;
+
+    /// <summary>The frames that drive the cadence: the recorded ones, or the bare times and sizes when not recording.</summary>
+    internal List<EventFrame> CadenceFrames(SimEvent ev) => RecordFrames ? ev.Frames : ev.UnrecordedFrames;
+
+    [NoDeepCopy] private readonly List<ComponentHealth> _unrecordedHealth = new();
+
     internal void RecordFrame(SimEvent ev, double t)
     {
         long pf0 = SimProf.Now();
-        try { RecordFrameCore(ev, t); } finally { SimProf.Add(1, pf0); }
+        try { if (RecordFrames) RecordFrameCore(ev, t); else UnrecordedFrame(ev, t); } finally { SimProf.Add(1, pf0); }
     }
 
     private void RecordFrameCore(SimEvent ev, double t)
@@ -381,24 +397,52 @@ public sealed partial class Simulation
         SimProf.Add(33, r0); r0 = SimProf.Now();
         if (ev.Frames.Count == 1 && !(ev.Internal && !Cfg.ReplayInternalEvents)) SaveReplaySnapshot(ev);
         SimProf.Add(34, r0);
-        // At most MaxFramesPerEvent frames, and at most FrameBudgetBytes of overlays per event (a blast frame covering a
-        // ship bay is over 1 MB).
         long frameBytes = Math.Max(1L, (long)f.W * f.H * (f.Overlays?.Count(a => a != null) ?? 0) * sizeof(float));
+        ThinFrames(ev, ev.Frames, frameBytes);
+    }
+
+    /// <summary>A frame with recording off: the crop size (for the frame budget) and the health read (the running
+    /// minimum), in the same order as a recorded frame, and nothing else.</summary>
+    private void UnrecordedFrame(SimEvent ev, double t)
+    {
+        var f = new EventFrame { Time = t };
+        long r0 = SimProf.Now();
+        bool cropped = EventCrop(ev, out _, out _, out int w, out int h);
+        SimProf.Add(30, r0); r0 = SimProf.Now();
+        int overlays = 0;
+        if (cropped)
+        {
+            f.W = w; f.H = h;
+            ev.LargestFrameCells = Math.Max(ev.LargestFrameCells, w * h);
+            overlays = OverlayCount - (AnyDustSpecies() ? 0 : 1); // the arrays NewOverlayArrays would make
+        }
+        _unrecordedHealth.Clear();
+        ReadHealth(_unrecordedHealth);
+        ev.UnrecordedFrames.Add(f);
+        ev.NextFrameTime = t;
+        SimProf.Add(33, r0);
+        ThinFrames(ev, ev.UnrecordedFrames, Math.Max(1L, (long)w * h * overlays * sizeof(float)));
+    }
+
+    /// <summary>At most MaxFramesPerEvent frames, and at most FrameBudgetBytes of overlays per event (a blast frame
+    /// covering a ship bay is over 1 MB): decimate the frames after contact and slow the recording rate.</summary>
+    private void ThinFrames(SimEvent ev, List<EventFrame> frames, long frameBytes)
+    {
         int cap = (int)Math.Max(8, Math.Min(Cfg.MaxFramesPerEvent, Cfg.FrameBudgetBytes / frameBytes));
         // Projectiles keep their approach whole (until contact); sources (lasers, blasts) never contact, so their frames
         // are thinned from the second one on (otherwise a long source event keeps every frame).
         int first = ev.Contacted ? Math.Max(1, ev.ContactFrame) : ev.Spec is ProjectileSpec ? int.MaxValue : 1;
-        if (ev.Frames.Count - Math.Min(first, ev.Frames.Count) > cap)
+        if (frames.Count - Math.Min(first, frames.Count) > cap)
         {
             // Decimate after contact: the approach (one view cell per frame) is kept whole; impact frames get sparser.
-            var keep = new List<EventFrame>(ev.Frames.GetRange(0, first));
-            for (int i = first; i < ev.Frames.Count - 1; i += 2) keep.Add(ev.Frames[i]);
-            keep.Add(ev.Frames[^1]);
-            ev.Frames.Clear(); ev.Frames.AddRange(keep);
+            var keep = new List<EventFrame>(frames.GetRange(0, first));
+            for (int i = first; i < frames.Count - 1; i += 2) keep.Add(frames[i]);
+            keep.Add(frames[^1]);
+            frames.Clear(); frames.AddRange(keep);
             // M6c: record from now on at the spacing of the frames kept (the final decimated rate), not just twice the
             // old floor: a hit recorded a frame every ~2 µs (one view cell of the fastest spray) and threw most away.
-            int kept = ev.Frames.Count - first;
-            float span = kept > 1 ? (float)(ev.Frames[^1].Time - ev.Frames[first].Time) : 0;
+            int kept = frames.Count - first;
+            float span = kept > 1 ? (float)(frames[^1].Time - frames[first].Time) : 0;
             ev.FrameMinInterval = Math.Max(Math.Max(ev.FrameMinInterval * 2, 1e-9f), kept > 1 ? span / (kept - 1) : 0);
             ev.Decimations++;
         }

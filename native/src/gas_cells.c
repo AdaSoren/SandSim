@@ -309,13 +309,22 @@ static void front_clamp(const ss_gas_cells_ctx *c, int cell, double *acc)
     float rho = m / c->cell_volume;
     float t_now = (G->en[cell] - ke - h0) / cv;
     float t_cap = INFINITY;
+    int thin = front || rho < 0.05f * rho_max;
     if (gp[cell].stamp == gen && gp[cell].rho > 0) {
         float fq = rho / gp[cell].rho;
         float g1 = gp[cell].h - 1;
-        t_cap = fq > 1 ? t_max * powf(fq, g1) : t_max;
-        if (s_max_t > 0) t_cap = cs_minf(t_cap, s_max_t * powf(rho, g1));
+        int has_s = s_max_t > 0;
+        float s_cap = has_s ? s_max_t * powf(rho, g1) : 0;
+        if (!(fq > 1)) t_cap = has_s ? cs_minf(t_max, s_cap) : t_max;
+        /* compressed: t_max * fq^g1 >= t_max (fq > 1, g1 >= 0, t_max > 0), so the power is skipped where t_max or
+         * s_cap decides the cap anyway (thin or front cell, or s_cap <= t_max); the same floats as computing it */
+        else if (g1 >= 0 && (thin || (has_s && s_cap <= t_max))) t_cap = has_s ? s_cap : t_max;
+        else {
+            t_cap = t_max * powf(fq, g1);
+            if (has_s) t_cap = cs_minf(t_cap, s_cap);
+        }
     }
-    if (front || rho < 0.05f * rho_max) t_cap = cs_minf(t_cap, t_max);
+    if (thin) t_cap = cs_minf(t_cap, t_max);
     if (isinf(t_cap) && t_cap > 0) return;
     t_cap = cs_maxf(t_cap, cs_minf(t_now, 1.0f));
     float e_max = h0 + cv * t_cap + ke;
